@@ -10,6 +10,7 @@ import { isScript, T, TS } from "./texts.ts";
 import {
   answerCallback,
   CLOUD_MAX_BYTES,
+  TelegramError,
   downloadFile,
   editMessage,
   inlineKeyboard,
@@ -97,6 +98,24 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
+  // Hammaga xabar yuborishning navbatdagi bo'lagi (o'zini-o'zi chaqiradi).
+  if (url.searchParams.has("bcast")) {
+    if (!safeEqual(req.headers.get("x-internal-secret") ?? "", await internalSecret())) {
+      return new Response("forbidden", { status: 401 });
+    }
+    const id = Number(url.searchParams.get("bcast"));
+    EdgeRuntime.waitUntil(runBroadcast(id).catch((e) => console.error(`bcast ${id}`, e)));
+    return new Response("ok");
+  }
+
+  // Kunlik hisobot: pg_cron chaqiradi, kalit faqat bazada saqlanadi.
+  if (url.searchParams.has("report")) {
+    const { data: ok } = await db.rpc("check_cron_key", { p_key: req.headers.get("x-cron-key") ?? "" });
+    if (!ok) return new Response("forbidden", { status: 401 });
+    EdgeRuntime.waitUntil(sendDailyReport().catch((e) => console.error("report", e)));
+    return new Response("ok");
+  }
+
   const got = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
   if (!safeEqual(got, await webhookSecret())) return new Response("forbidden", { status: 401 });
 
@@ -159,12 +178,16 @@ async function handleMessage(updateId: number, msg: Msg) {
 
   if (command === "/stats") {
     // Faqat admin uchun; boshqalarga buyruq yo'qdek javob beramiz.
-    const { data: u } = await db.from("users").select("is_admin").eq("telegram_id", msg.from.id).maybeSingle();
-    if (!u?.is_admin) return void await sendMessage(chatId, T.unsupported);
+    if (!await isAdmin(msg.from.id)) return void await sendMessage(chatId, T.unsupported);
     const { data, error } = await db.rpc("admin_stats");
     if (error) throw error;
     const text = statsText(data);
     return void await deliver(chatId, (await sendMessage(chatId, "⏳")).message_id, msg.message_id, text, undefined, "stats");
+  }
+
+  if (command === "/broadcast") {
+    if (!await isAdmin(msg.from.id)) return void await sendMessage(chatId, T.unsupported);
+    return await startBroadcast(chatId, msg);
   }
 
   if (command === "/yozuv") {
@@ -265,6 +288,172 @@ async function handleMessage(updateId: number, msg: Msg) {
       : (busy ? T.busy : T.failed);
     await editMessage(chatId, status.message_id, text).catch(() => {});
     await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
+  }
+}
+
+// ───────────────────────── Admin: hammaga xabar, ogohlantirish, kunlik hisobot ─────────────────────────
+
+async function isAdmin(telegramId: number): Promise<boolean> {
+  const { data } = await db.from("users").select("is_admin").eq("telegram_id", telegramId).maybeSingle();
+  return !!data?.is_admin;
+}
+
+async function notifyAdmins(text: string) {
+  const { data } = await db.from("users").select("telegram_id").eq("is_admin", true);
+  for (const a of data ?? []) await sendMessage(a.telegram_id, text).catch((e) => console.error("notify", e));
+}
+
+const ALERT_WINDOW_MIN = 15;
+const ALERT_MIN_FAILS = Number(Deno.env.get("ALERT_MIN_FAILS") ?? 3);
+const ALERT_COOLDOWN_MIN = 30;
+
+/** So'nggi 15 daqiqada 3+ so'rov xato bo'lsa, adminga yozadi (30 daqiqada ko'pi bilan bir marta). */
+async function maybeAlert(lastError: string) {
+  const since = new Date(Date.now() - ALERT_WINDOW_MIN * 60_000).toISOString();
+  const { count: fails } = await db.from("requests").select("id", { count: "exact", head: true })
+    .in("status", ["failed", "quota"]).gte("finished_at", since);
+  if ((fails ?? 0) < ALERT_MIN_FAILS) return;
+  const { data: ok } = await db.rpc("should_alert", { p_kind: "failures", p_cooldown_min: ALERT_COOLDOWN_MIN });
+  if (!ok) return;
+  const { count: done } = await db.from("requests").select("id", { count: "exact", head: true })
+    .eq("status", "done").gte("finished_at", since);
+  const busy = /429|503|band|high demand|javob boshlamadi|tugatmadi|vaqt tugadi/i.test(lastError);
+  await notifyAdmins(
+    `⚠️ Ogohlantirish: so'nggi ${ALERT_WINDOW_MIN} daqiqada ${fails} ta so'rov xato bilan tugadi ` +
+      `(tayyor: ${done ?? 0}).\n` +
+      (busy ? `Sabab: Gemini band yoki limit tugagan.\n` : ``) +
+      `Oxirgi xato: ${lastError.replace(/\s+/g, " ").slice(0, 300)}\n\n` +
+      `Keyingi ogohlantirish kamida ${ALERT_COOLDOWN_MIN} daqiqadan keyin.`,
+  );
+}
+
+async function sendDailyReport() {
+  const { data, error } = await db.rpc("admin_stats");
+  if (error) throw error;
+  await notifyAdmins(reportText(data));
+}
+
+// deno-lint-ignore no-explicit-any
+function reportText(s: any): string {
+  const day = new Date().toLocaleDateString("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit" });
+  // deno-lint-ignore no-explicit-any
+  const top = (s.top ?? []).filter((u: any) => u.done_today > 0).sort((a: any, b: any) => b.done_today - a.done_today)
+    // deno-lint-ignore no-explicit-any
+    .slice(0, 5).map((u: any, i: number) => `${i + 1}. ${u.username ? "@" + u.username : u.first_name ?? "?"} — ${u.done_today} ta`);
+  return `🌙 Kunlik hisobot (${day})\n\n` +
+    `👥 Bugun: ${s.active_today} odam ishlatdi, +${s.users_new_today} yangi\n` +
+    `📝 So'rovlar: ${s.req_today} (tayyor ${s.done_today}, xato ${s.fail_today})\n` +
+    (top.length ? `\n🏆 Bugun eng faol:\n${top.join("\n")}\n` : ``) +
+    `\nJami: ${s.users_total} foydalanuvchi, ${s.done_total} ta tayyor matn.\nBatafsil: /stats`;
+}
+
+/** /broadcast <matn> yoki biror xabarga javob qilib /broadcast — avval tasdiq so'raladi. */
+async function startBroadcast(chatId: number, msg: Msg) {
+  const reply = msg.reply_to_message;
+  const text = String(msg.text ?? "").replace(/^\/broadcast(@\w+)?\s*/i, "");
+  if (!reply && !text.trim()) {
+    return void await sendMessage(chatId,
+      `📣 Hammaga xabar yuborish:\n\n` +
+        `• /broadcast Matn — shu matn yuboriladi\n` +
+        `• yoki istalgan xabarga (rasm, video, matn) javob (reply) qilib /broadcast yozing — o'sha xabar nusxasi yuboriladi.\n\n` +
+        `Yuborishdan oldin tasdiq so'rayman.`);
+  }
+  const { count: total } = await db.from("users").select("telegram_id", { count: "exact", head: true })
+    .is("blocked_at", null);
+  const { data: b, error } = await db.from("broadcasts").insert({
+    admin_chat: chatId,
+    src_chat: reply ? chatId : null,
+    src_message_id: reply?.message_id ?? null,
+    text: reply ? null : text,
+    total: total ?? 0,
+  }).select("id").single();
+  if (error) throw error;
+  await tg("sendMessage", {
+    chat_id: chatId,
+    text: `📣 ${reply ? "Javob qilingan xabar" : "Quyidagi matn"} ${total ?? 0} kishiga yuboriladi.` +
+      (reply ? `` : `\n\n${text}`) + `\n\nTasdiqlaysizmi?`,
+    ...(reply ? { reply_parameters: { message_id: reply.message_id, allow_sending_without_reply: true } } : {}),
+    link_preview_options: { is_disabled: true },
+    reply_markup: inlineKeyboard([
+      { text: `✅ Yuborish`, callback_data: `bc:go:${b.id}` },
+      { text: `❌ Bekor qilish`, callback_data: `bc:no:${b.id}` },
+    ]),
+  });
+}
+
+// deno-lint-ignore no-explicit-any
+async function handleBroadcastButton(cb: any, chatId: number, data: string) {
+  if (!await isAdmin(cb.from.id)) return void await answerCallback(cb.id);
+  const [, action, idStr] = data.split(":");
+  const id = Number(idStr);
+  const { data: b } = await db.from("broadcasts")
+    .update({ status: action === "go" ? "sending" : "cancelled" })
+    .eq("id", id).eq("status", "draft").select("id, total").maybeSingle();
+  if (!b) return void await answerCallback(cb.id, "Bu xabar allaqachon yuborilgan yoki bekor qilingan.");
+  await answerCallback(cb.id);
+  if (action !== "go") return void await editMessage(chatId, cb.message.message_id, `❌ Bekor qilindi.`);
+  await editMessage(chatId, cb.message.message_id, `📤 ${b.total} kishiga yuborilmoqda… Tugagach xabar beraman.`);
+  await triggerBroadcast(id);
+}
+
+async function triggerBroadcast(id: number) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/telegram-webhook?bcast=${id}`, {
+    method: "POST",
+    headers: { "x-internal-secret": await internalSecret() },
+  });
+  await res.body?.cancel();
+  if (!res.ok) throw new Error(`bcast trigger ${res.status}`);
+}
+
+const BCAST_BATCH = 250; // bitta chaqiruvda nechta odamga (~25 ta/soniya; Telegram cheklovi ~30)
+
+async function runBroadcast(id: number) {
+  const { data: b, error } = await db.from("broadcasts").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!b || b.status !== "sending") return;
+  const { data: users } = await db.from("users").select("telegram_id")
+    .is("blocked_at", null).gt("telegram_id", b.cursor).order("telegram_id").limit(BCAST_BATCH);
+  let { cursor, sent, failed, blocked } = b;
+  for (const u of users ?? []) {
+    const r = await sendBroadcastOne(b, u.telegram_id);
+    if (r === "ok") sent++;
+    else if (r === "blocked") {
+      blocked++;
+      await db.from("users").update({ blocked_at: new Date().toISOString() }).eq("telegram_id", u.telegram_id);
+    } else failed++;
+    cursor = u.telegram_id;
+    await new Promise((res) => setTimeout(res, 40));
+  }
+  const more = (users ?? []).length === BCAST_BATCH;
+  await db.from("broadcasts").update({
+    cursor, sent, failed, blocked,
+    ...(more ? {} : { status: "done", finished_at: new Date().toISOString() }),
+  }).eq("id", id);
+  if (more) return await triggerBroadcast(id);
+  await sendMessage(b.admin_chat,
+    `✅ Xabar yuborildi.\n\nYetib bordi: ${sent}\nBotni bloklagan: ${blocked}\nXato: ${failed}`);
+}
+
+// deno-lint-ignore no-explicit-any
+async function sendBroadcastOne(b: any, chatId: number, retry = true): Promise<"ok" | "blocked" | "failed"> {
+  try {
+    if (b.src_message_id) {
+      await tg("copyMessage", { chat_id: chatId, from_chat_id: b.src_chat, message_id: b.src_message_id });
+    } else {
+      await tg("sendMessage", { chat_id: chatId, text: b.text, link_preview_options: { is_disabled: true } });
+    }
+    return "ok";
+  } catch (e) {
+    if (e instanceof TelegramError && e.code === 429 && retry) {
+      const wait = Number(e.message.match(/retry after (\d+)/i)?.[1] ?? 5);
+      await new Promise((res) => setTimeout(res, (wait + 1) * 1000));
+      return await sendBroadcastOne(b, chatId, false);
+    }
+    if (e instanceof TelegramError && (e.code === 403 || /deactivated|blocked|chat not found/i.test(e.message))) {
+      return "blocked";
+    }
+    console.warn(`bcast ${b.id} -> ${chatId}:`, String(e).slice(0, 200));
+    return "failed";
   }
 }
 
@@ -552,6 +741,7 @@ async function handleCallback(cb: any) {
   if (data.startsWith("script:")) return await handleScript(cb, chatId, data.slice(7));
   if (data.startsWith("sum:")) return await handleSummary(cb, chatId, Number(data.slice(4)));
   if (data.startsWith("srt:")) return await handleSrt(cb, chatId, Number(data.slice(4)));
+  if (data.startsWith("bc:")) return await handleBroadcastButton(cb, chatId, data);
   if (!data.startsWith("ts:")) return void await answerCallback(cb.id);
   const requestId = Number(data.slice(3));
 
@@ -758,6 +948,7 @@ async function upsertUser(from: Msg) {
     last_name: from.last_name ?? null,
     language_code: from.language_code ?? null,
     last_seen_at: new Date().toISOString(),
+    blocked_at: null, // yana yozdi — demak botni blokdan chiqargan
   });
   if (error) console.error("upsertUser", error);
 }
@@ -767,6 +958,9 @@ async function finish(id: number, status: string, extra: Record<string, unknown>
     .update({ status, finished_at: new Date().toISOString(), ...extra })
     .eq("id", id);
   if (error) console.error("finish", error);
+  if (status === "failed" || status === "quota") {
+    await maybeAlert(String(extra.error ?? status)).catch((e) => console.error("alert", e));
+  }
 }
 
 function json(data: unknown, status = 200) {
