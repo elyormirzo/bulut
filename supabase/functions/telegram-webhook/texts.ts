@@ -133,6 +133,8 @@ export const T = {
     `🎬 Subtitr fayli (.srt).\n` +
     `Videoga qo'shish: video muharririda (CapCut, Premiere, VLC…) "Subtitr qo'shish" orqali shu faylni tanlang.\n\n` +
     `MatnQil — Bulut · @matnqil_bot`,
+  rateThanks: `Rahmat! 🙏`,
+  rateSorry: `Rahmat, fikringiz uchun! Yaxshilashga harakat qilamiz.`,
   tsNoSpeech: `🤔 Vaqt belgilari uchun nutq topilmadi.`,
   tsFailed:
     `😔 Subtitrni tayyorlab bo'lmadi. Tugmani birozdan keyin qayta bosib ko'ring.`,

@@ -343,6 +343,8 @@ function reportText(s: any): string {
   return `🌙 Kunlik hisobot (${day})\n\n` +
     `👥 Bugun: ${s.active_today} odam ishlatdi, +${s.users_new_today} yangi\n` +
     `📝 So'rovlar: ${s.req_today} (tayyor ${s.done_today}, xato ${s.fail_today})\n` +
+    `👍/👎 Bugungi baholar: matn ${s.ratings?.up_today ?? 0}/${s.ratings?.down_today ?? 0}, ` +
+    `annotatsiya ${s.ratings?.sum_up_today ?? 0}/${s.ratings?.sum_down_today ?? 0}\n` +
     (top.length ? `\n🏆 Bugun eng faol:\n${top.join("\n")}\n` : ``) +
     `\nJami: ${s.users_total} foydalanuvchi, ${s.done_total} ta tayyor matn.\nBatafsil: /stats`;
 }
@@ -483,6 +485,7 @@ function statsText(s: any): string {
     `📝 So'rovlar bugun: ${s.req_today} (tayyor ${s.done_today}, xato ${s.fail_today})\n` +
     `Jami: ${s.req_total} (tayyor ${s.done_total}), ~${s.minutes_total} daqiqa\n` +
     `Turlari: ${byType}\n\n` +
+    `👍/👎 Baholar: matn ${s.ratings?.up ?? 0}/${s.ratings?.down ?? 0}, annotatsiya ${s.ratings?.sum_up ?? 0}/${s.ratings?.sum_down ?? 0}\n\n` +
     `📅 Kunlar bo'yicha (odam / tayyor matn / yangi):\n${daily.join("\n") || "—"}\n\n` +
     `🏆 Kim necha marta (tayyor matn):\n${rows.join("\n") || "—"}`;
 }
@@ -710,7 +713,15 @@ function resultKeyboard(requestId: number, hasSegments: boolean, script: Script)
   const row = [];
   if (hasSegments) row.push({ text: TS[script].srtButton, callback_data: `srt:${requestId}` });
   row.push({ text: TS[script].sumButton, callback_data: `sum:${requestId}` });
-  return inlineKeyboard(row);
+  return inlineKeyboard(row, rateRow("rt", requestId));
+}
+
+/** 👍/👎 qatori: rt — to'liq matn, ra — annotatsiya. */
+function rateRow(kind: "rt" | "ra", requestId: number) {
+  return [
+    { text: "👍", callback_data: `${kind}:${requestId}:1` },
+    { text: "👎", callback_data: `${kind}:${requestId}:-1` },
+  ];
 }
 
 /** Bosilgan tugmani olib tashlaydi, qolganini qoldiradi. */
@@ -742,6 +753,7 @@ async function handleCallback(cb: any) {
   if (data.startsWith("sum:")) return await handleSummary(cb, chatId, Number(data.slice(4)));
   if (data.startsWith("srt:")) return await handleSrt(cb, chatId, Number(data.slice(4)));
   if (data.startsWith("bc:")) return await handleBroadcastButton(cb, chatId, data);
+  if (data.startsWith("rt:") || data.startsWith("ra:")) return await handleRating(cb, chatId, data);
   if (!data.startsWith("ts:")) return void await answerCallback(cb.id);
   const requestId = Number(data.slice(3));
 
@@ -841,7 +853,8 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     const { model } = sum;
     // Annotatsiya doim o'zbekcha: kirill tanlangan bo'lsa, qochib ketgan lotin so'zlarni o'giramiz.
     const text = script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text;
-    await deliver(chatId, status.message_id, req.message_id, `${TS[script].sumHeader}\n\n${text}`, undefined, "annotatsiya");
+    await deliver(chatId, status.message_id, req.message_id, `${TS[script].sumHeader}\n\n${text}`,
+      inlineKeyboard(rateRow("ra", requestId)), "annotatsiya");
     await setSum(requestId, "done");
     console.log(`sum ${requestId}: ${text.length} belgi, ${model}`);
   } catch (e) {
@@ -850,6 +863,37 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     await editMessage(chatId, status.message_id, busy ? T.tsBusy : T.sumFailed,
       inlineKeyboard([{ text: TS[script].sumButton, callback_data: `sum:${requestId}` }])).catch(() => {});
     await setSum(requestId, "failed");
+  }
+}
+
+/** 👍/👎: bahoni saqlaydi, tugmalarni olib tashlaydi; 👎 bo'lsa adminga xabar beradi. */
+// deno-lint-ignore no-explicit-any
+async function handleRating(cb: any, chatId: number, data: string) {
+  const [kind, idStr, valStr] = data.split(":");
+  const requestId = Number(idStr);
+  const value = valStr === "1" ? 1 : -1;
+  const col = kind === "ra" ? "sum_rating" : "rating";
+  const { data: req, error } = await db.from("requests")
+    .update({ [col]: value, rated_at: new Date().toISOString() })
+    .eq("id", requestId).eq("telegram_id", cb.from.id)
+    .select("id, media_type, source_url, transcript").maybeSingle();
+  if (error) throw error;
+  if (!req) return void await answerCallback(cb.id, T.tsNotFound);
+  await answerCallback(cb.id, value === 1 ? T.rateThanks : T.rateSorry);
+  // Shu qatordagi ikkala baho tugmasini olib tashlaymiz, qolgan tugmalar (.srt, annotatsiya) qoladi.
+  // deno-lint-ignore no-explicit-any
+  const rows: any[][] = cb.message?.reply_markup?.inline_keyboard ?? [];
+  const left = rows.map((r) => r.filter((b) => !String(b.callback_data ?? "").startsWith(`${kind}:${requestId}:`)))
+    .filter((r) => r.length);
+  await tg("editMessageReplyMarkup", {
+    chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: left },
+  }).catch(() => {});
+  if (value === -1) {
+    const who = cb.from.username ? `@${cb.from.username}` : (cb.from.first_name ?? String(cb.from.id));
+    const what = kind === "ra" ? "annotatsiya" : "matn";
+    const src = req.source_url ? `\n${req.source_url}` : "";
+    const preview = String(req.transcript ?? "").replace(/\s+/g, " ").slice(0, 300);
+    await notifyAdmins(`👎 ${who} ${what}ni yoqtirmadi (so'rov #${req.id}, ${req.media_type}).${src}\n\n${preview}${preview.length >= 300 ? "…" : ""}`);
   }
 }
 
