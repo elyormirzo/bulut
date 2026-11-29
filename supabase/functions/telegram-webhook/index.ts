@@ -157,6 +157,16 @@ async function handleMessage(updateId: number, msg: Msg) {
     return void await sendMessage(chatId, T.limit(data ?? 0, DAILY_LIMIT));
   }
 
+  if (command === "/stats") {
+    // Faqat admin uchun; boshqalarga buyruq yo'qdek javob beramiz.
+    const { data: u } = await db.from("users").select("is_admin").eq("telegram_id", msg.from.id).maybeSingle();
+    if (!u?.is_admin) return void await sendMessage(chatId, T.unsupported);
+    const { data, error } = await db.rpc("admin_stats");
+    if (error) throw error;
+    const text = statsText(data);
+    return void await deliver(chatId, (await sendMessage(chatId, "⏳")).message_id, msg.message_id, text, undefined, "stats");
+  }
+
   if (command === "/yozuv") {
     await upsertUser(msg.from);
     const cur = await userScript(msg.from.id);
@@ -256,6 +266,30 @@ async function handleMessage(updateId: number, msg: Msg) {
     await editMessage(chatId, status.message_id, text).catch(() => {});
     await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
   }
+}
+
+// deno-lint-ignore no-explicit-any
+function statsText(s: any): string {
+  const types: Record<string, string> = {
+    voice: "ovozli", video_note: "doira", audio: "audio", video: "video", document: "fayl", youtube: "YouTube",
+  };
+  const byType = Object.entries(s.by_type ?? {}).map(([k, v]) => `${types[k] ?? k} ${v}`).join(", ") || "—";
+  const fmt = (iso: string | null) => iso
+    ? new Date(iso).toLocaleString("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : "—";
+  // deno-lint-ignore no-explicit-any
+  const rows = (s.top ?? []).map((u: any, i: number) => {
+    const name = u.username ? `@${u.username}` : (u.first_name ?? "?");
+    const today = u.done_today ? ` (bugun ${u.done_today})` : "";
+    return `${i + 1}. ${name} — ${u.done_all} ta${today}, oxirgi: ${fmt(u.last_at)}`;
+  });
+  return `📊 Statistika\n\n` +
+    `👥 Foydalanuvchilar: ${s.users_total} (bugun yangi: ${s.users_new_today})\n` +
+    `Faol: bugun ${s.active_today}, 7 kunda ${s.active_7d}\n\n` +
+    `📝 So'rovlar bugun: ${s.req_today} (tayyor ${s.done_today}, xato ${s.fail_today})\n` +
+    `Jami: ${s.req_total} (tayyor ${s.done_total}), ~${s.minutes_total} daqiqa\n` +
+    `Turlari: ${byType}\n\n` +
+    `🏆 Kim necha marta (tayyor matn):\n${rows.join("\n") || "—"}`;
 }
 
 /** Matn yoki izohdan YouTube havolasini topadi va standart ko'rinishga keltiradi. */
