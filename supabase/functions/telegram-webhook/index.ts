@@ -283,12 +283,18 @@ function statsText(s: any): string {
     const today = u.done_today ? ` (bugun ${u.done_today})` : "";
     return `${i + 1}. ${name} — ${u.done_all} ta${today}, oxirgi: ${fmt(u.last_at)}`;
   });
+  // deno-lint-ignore no-explicit-any
+  const daily = (s.daily ?? []).filter((d: any) => d.users || d.done || d.new_users).map((d: any) => {
+    const [, m, day] = String(d.day).split("-");
+    return `${day}.${m} — ${d.users} odam, ${d.done} ta, +${d.new_users}`;
+  });
   return `📊 Statistika\n\n` +
     `👥 Foydalanuvchilar: ${s.users_total} (bugun yangi: ${s.users_new_today})\n` +
     `Faol: bugun ${s.active_today}, 7 kunda ${s.active_7d}\n\n` +
     `📝 So'rovlar bugun: ${s.req_today} (tayyor ${s.done_today}, xato ${s.fail_today})\n` +
     `Jami: ${s.req_total} (tayyor ${s.done_total}), ~${s.minutes_total} daqiqa\n` +
     `Turlari: ${byType}\n\n` +
+    `📅 Kunlar bo'yicha (odam / tayyor matn / yangi):\n${daily.join("\n") || "—"}\n\n` +
     `🏆 Kim necha marta (tayyor matn):\n${rows.join("\n") || "—"}`;
 }
 
