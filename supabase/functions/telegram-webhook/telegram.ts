@@ -128,6 +128,44 @@ export function splitText(text: string, size = MAX_MESSAGE - 96): string[] {
   return chunks;
 }
 
+async function hmacRaw(key: Uint8Array, msg: string): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+
+export interface WebAppUser {
+  id: number;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+  language_code?: string;
+}
+
+/**
+ * Mini App'dan kelgan initData'ni tekshiradi (Telegram imzosi + 24 soatlik muddat).
+ * https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+ */
+export async function validateInitData(initData: string, maxAgeSec = 24 * 3600): Promise<WebAppUser | null> {
+  if (!initData || initData.length > 4096) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) return null;
+  params.delete("hash");
+  const check = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret = await hmacRaw(new TextEncoder().encode("WebAppData"), TOKEN);
+  const sig = Array.from(await hmacRaw(secret, check), (b) => b.toString(16).padStart(2, "0")).join("");
+  if (!safeEqual(sig, hash)) return null;
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
+  try {
+    const user = JSON.parse(params.get("user") ?? "");
+    return typeof user?.id === "number" ? user : null;
+  } catch {
+    return null;
+  }
+}
+
 async function hmacHex(label: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",

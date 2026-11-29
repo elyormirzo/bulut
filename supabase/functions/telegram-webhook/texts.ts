@@ -37,7 +37,7 @@ export const T = {
     `🎬 video fayl\n` +
     `🔗 YouTube havolasi\n\n` +
     `Men esa uni matn qilib qaytaraman.\n\n` +
-    `Cheklovlar: fayl ${sizeText(maxMb)} gacha, kuniga ${limit} ta so'rov.\n` +
+    `Cheklovlar: fayl ${sizeText(maxMb)} gacha (kattasi uchun — /katta), kuniga ${limit} ta so'rov.\n` +
     `Yordam: /help`,
 
   help: (limit: number, maxMin: number, maxMb: number) =>
@@ -47,11 +47,11 @@ export const T = {
     `2. Bir necha soniya kuting.\n` +
     `3. Matn shu yerga keladi. Uzun matn .txt fayl bo'lib keladi.\n\n` +
     `Cheklovlar:\n` +
-    `• Fayl hajmi ${sizeText(maxMb)} gacha\n` +
+    `• Fayl hajmi ${sizeText(maxMb)} gacha. Kattaroq video/audio (2 GB gacha) — /katta orqali\n` +
     `• Uzun yozuvlar qismlarga bo'lib ishlanadi (${Math.round(maxMin / 60)} soatgacha)\n` +
     `• Kuniga ${limit} ta so'rov\n\n` +
     `Fayl katta bo'lsa, siqib yoki bo'laklarga bo'lib yuboring.\n\n` +
-    `Buyruqlar:\n/start — boshlash\n/help — yordam\n/limit — bugungi limit\n/yozuv — kirill yoki lotin yozuvi`,
+    `Buyruqlar:\n/start — boshlash\n/help — yordam\n/limit — bugungi limit\n/katta — katta fayl (20 MB dan ortiq)\n/yozuv — kirill yoki lotin yozuvi`,
 
   limit: (used: number, limit: number) =>
     `📊 Bugun ${used} / ${limit} ta so'rov ishlatildi.\n` +
@@ -81,6 +81,17 @@ export const T = {
     `😔 Fayl juda katta (${mb} MB).\n\n` +
     `Hozircha ${sizeText(maxMb)} gacha bo'lgan faylni qabul qilaman. ` +
     `Faylni siqib yoki bo'laklarga bo'lib yuboring.`,
+  tooBigWebApp: (mb: string) =>
+    `📦 Fayl katta (${mb} MB) — Telegram botlarga 20 MB dan kattasini bermaydi.\n\n` +
+    `Pastdagi tugmani bosing va shu faylni qayta tanlang: telefoningiz undan ovozni ajratib, ` +
+    `menga yuboradi (2 GB gacha). Bu so'rov limitingizdan yechilmadi.`,
+  katta:
+    `📤 Katta video yoki audio (20 MB dan 2 GB gacha)\n\n` +
+    `Tugmani bosing va faylni tanlang. Telefoningiz undan faqat ovozni ajratib, menga yuboradi — ` +
+    `matn shu chatga keladi.`,
+  kattaButton: `📤 Katta faylni yuklash`,
+  uploadReceived: (name: string) =>
+    `📥 Fayl qabul qilindi${name ? `: ${name}` : ``}\n⏳ Matnga aylantirish boshlanmoqda…`,
   bigPrepare: (mb: string) =>
     `⏳ Katta fayl (${mb} MB) qabul qilindi. Avval yuklab olinib, ovozi ajratilmoqda…\n` +
     `Bu bir necha daqiqa olishi mumkin, keyin matnga aylantirish boshlanadi.`,

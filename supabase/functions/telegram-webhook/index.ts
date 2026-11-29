@@ -11,6 +11,8 @@ import {
   answerCallback,
   CLOUD_MAX_BYTES,
   TelegramError,
+  validateInitData,
+  type WebAppUser,
   downloadFile,
   editMessage,
   inlineKeyboard,
@@ -52,6 +54,10 @@ const MAX_INLINE_CHUNKS = 3; // bundan uzun matn .txt fayl bo'lib boradi
 // Supabase bepul tarifida funksiya ~150 s ishlaydi; javobni yuborishga vaqt qoldiramiz.
 const GEMINI_BUDGET_MS = Number(Deno.env.get("GEMINI_BUDGET_MS") ?? 115_000);
 
+// Katta fayllar uchun Mini App (GitHub Pages, docs/ papkasi).
+const WEBAPP_URL = Deno.env.get("WEBAPP_URL") ?? "https://elyormirzo.github.io/bulut/";
+const UPLOAD_MAX_BYTES = 50 * 1024 * 1024; // Storage bepul tarif cheklovi (16 kbit/s opus ≈ 7 soat)
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -85,6 +91,11 @@ Deno.serve(async (req) => {
     const from = url.searchParams.get("from");
     if (yt && from) return json(await diagnoseYoutubeClip(yt, Number(from), Number(url.searchParams.get("to"))));
     return json(yt ? await diagnoseYoutube(yt) : await diagnose(url.searchParams.get("m")?.split(",")));
+  }
+  // Mini App (katta fayl) so'rovlari: CORS bilan.
+  if (url.searchParams.has("webapp")) {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (req.method === "POST") return await handleWebApp(url.searchParams.get("webapp") ?? "", req);
   }
   if (req.method !== "POST") return new Response("MatnQil — Bulut", { status: 200 });
 
@@ -143,6 +154,7 @@ async function setup() {
       { command: "start", description: "Boshlash" },
       { command: "help", description: "Yordam va cheklovlar" },
       { command: "limit", description: "Bugungi limit" },
+      { command: "katta", description: "Katta fayl (20 MB dan ortiq)" },
       { command: "yozuv", description: "Kirill yoki lotin yozuvi" },
     ],
   });
@@ -176,6 +188,10 @@ async function handleMessage(updateId: number, msg: Msg) {
     return void await sendMessage(chatId, T.limit(data ?? 0, DAILY_LIMIT));
   }
 
+  if (command === "/katta") {
+    return void await tg("sendMessage", { chat_id: chatId, text: T.katta, reply_markup: webAppKeyboard() });
+  }
+
   if (command === "/stats") {
     // Faqat admin uchun; boshqalarga buyruq yo'qdek javob beramiz.
     if (!await isAdmin(msg.from.id)) return void await sendMessage(chatId, T.unsupported);
@@ -207,7 +223,15 @@ async function handleMessage(updateId: number, msg: Msg) {
   if (!media) return void await sendMessage(chatId, T.unsupported);
 
   if (media.fileSize && media.fileSize > MAX_DOWNLOAD_BYTES) {
-    return void await sendMessage(chatId, T.tooBig((media.fileSize / 1024 / 1024).toFixed(1), maxMb()), msg.message_id);
+    const mb = (media.fileSize / 1024 / 1024).toFixed(1);
+    // O'z serverimiz yo'q bo'lsa — Mini App orqali (telefon ovozni ajratib yuboradi).
+    if (!WORKER_URL_SET) {
+      return void await tg("sendMessage", {
+        chat_id: chatId, text: T.tooBigWebApp(mb), reply_markup: webAppKeyboard(),
+        reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+      });
+    }
+    return void await sendMessage(chatId, T.tooBig(mb, maxMb()), msg.message_id);
   }
   if (media.duration && media.duration > MAX_DURATION_SEC) {
     return void await sendMessage(chatId, T.tooLong(Math.round(MAX_DURATION_SEC / 60)), msg.message_id);
@@ -291,6 +315,111 @@ async function handleMessage(updateId: number, msg: Msg) {
   }
 }
 
+// ───────────────────────── Mini App: katta fayl (telefon ovozni ajratib yuklaydi) ─────────────────────────
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "content-type, x-tg-init-data",
+  "access-control-allow-methods": "POST, OPTIONS",
+};
+const WORKER_URL_SET = MAX_DOWNLOAD_BYTES > CLOUD_MAX_BYTES;
+
+function webAppKeyboard() {
+  return { inline_keyboard: [[{ text: T.kattaButton, web_app: { url: WEBAPP_URL } }]] };
+}
+
+function wj(data: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, "content-type": "application/json" } });
+}
+
+/** check → upload (imzolangan yuklash manzili) → done (ishni boshlash). */
+async function handleWebApp(action: string, req: Request): Promise<Response> {
+  try {
+    const user = await validateInitData(req.headers.get("x-tg-init-data") ?? "");
+    if (!user) return wj({ ok: false, message: "Sahifani bot ichidan qayta oching (/katta)." }, 401);
+    const body = await req.json().catch(() => ({}));
+    const duration = Number(body.duration) > 0 ? Number(body.duration) : null;
+
+    if (action === "check" || action === "upload") {
+      if (duration && duration > MAX_DURATION_SEC) {
+        return wj({ ok: false, message: `Yozuv juda uzun. ${Math.round(MAX_DURATION_SEC / 60)} daqiqagacha qabul qilaman.` });
+      }
+      const { data: used } = await db.rpc("daily_usage", { p_telegram_id: user.id });
+      if ((used ?? 0) >= DAILY_LIMIT) return wj({ ok: false, message: `Bugungi limit tugadi (${DAILY_LIMIT} ta so'rov).` });
+      if (action === "check") return wj({ ok: true });
+      const size = Number(body.size);
+      if (!(size > 0) || size > UPLOAD_MAX_BYTES) return wj({ ok: false, message: "Ajratilgan ovoz juda katta." });
+      const path = `${user.id}/${crypto.randomUUID()}.ogg`;
+      const { data, error } = await db.storage.from("uploads").createSignedUploadUrl(path);
+      if (error || !data) throw error ?? new Error("signed url");
+      return wj({ ok: true, url: data.signedUrl, path });
+    }
+
+    if (action === "done") {
+      const path = String(body.path ?? "");
+      const m = path.match(new RegExp(`^${user.id}/([0-9a-f-]{36})\\.ogg$`));
+      if (!m) return wj({ ok: false, message: "Noto'g'ri so'rov." }, 400);
+      const kind = body.kind === "audio" ? "audio" : "video";
+      const { data: start, error } = await db.rpc("start_request", {
+        p_update_id: -Number.parseInt(m[1].replace(/-/g, "").slice(0, 13), 16), // takroriy “done” dan himoya
+        p_user: user,
+        p_chat_id: user.id,
+        p_message_id: null,
+        p_media_type: kind,
+        p_mime_type: "audio/ogg",
+        p_file_size: null,
+        p_duration: duration ? Math.round(duration) : null,
+        p_daily_limit: DAILY_LIMIT,
+      });
+      if (error) throw error;
+      if (!start.ok) {
+        if (start.reason === "limit") return wj({ ok: false, message: `Bugungi limit tugadi (${DAILY_LIMIT} ta so'rov).` });
+        return wj({ ok: true }); // allaqachon boshlangan
+      }
+      const script: Script = isScript(start.script) ? start.script : "cyrl";
+      EdgeRuntime.waitUntil(startUploadJob(start.id, user, path, kind, duration, script, String(body.name ?? ""))
+        .catch((e) => console.error(`upload ${start.id}`, e)));
+      return wj({ ok: true });
+    }
+    return wj({ ok: false, message: "unknown" }, 404);
+  } catch (e) {
+    console.error(`webapp ${action}`, e);
+    return wj({ ok: false, message: "Serverda xato. Birozdan keyin qayta urinib ko'ring." }, 500);
+  }
+}
+
+async function startUploadJob(requestId: number, user: WebAppUser, path: string, kind: "video" | "audio",
+  duration: number | null, script: Script, name: string) {
+  const chatId = user.id;
+  const status = await sendMessage(chatId, T.uploadReceived(name.slice(0, 100)));
+  try {
+    const { data: blob, error } = await db.storage.from("uploads").download(path);
+    if (error || !blob) throw error ?? new Error("storage: fayl topilmadi");
+    const up = await uploadToGemini(new Uint8Array(await blob.arrayBuffer()), "audio/ogg");
+    const job: Job = {
+      src: { uri: up.uri, mimeType: "audio/ogg", geminiName: up.name }, isVideo: false, kind, script,
+      duration, next: 0, parts: 0, attempts: 0, statusId: status.message_id,
+    };
+    await db.from("requests").update({ job, segments: [] }).eq("id", requestId);
+    await editMessage(chatId, status.message_id, T.longStart(duration ? Math.ceil(duration / CHUNK_SEC) : null));
+    await triggerStep(requestId);
+  } catch (e) {
+    console.error(`upload ${requestId}`, e);
+    const busy = e instanceof BusyError;
+    await editMessage(chatId, status.message_id, busy ? T.busy : T.failed).catch(() => {});
+    await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
+  } finally {
+    await db.storage.from("uploads").remove([path]).catch(() => {});
+  }
+}
+
+/** Yuklangan-u, ishlanmay qolgan fayllarni tozalash (kunlik hisobot bilan birga). */
+async function cleanupUploads() {
+  const { data } = await db.rpc("old_uploads");
+  const names = (data ?? []) as string[];
+  if (names.length) await db.storage.from("uploads").remove(names);
+}
+
 // ───────────────────────── Admin: hammaga xabar, ogohlantirish, kunlik hisobot ─────────────────────────
 
 async function isAdmin(telegramId: number): Promise<boolean> {
@@ -328,6 +457,7 @@ async function maybeAlert(lastError: string) {
 }
 
 async function sendDailyReport() {
+  await cleanupUploads().catch((e) => console.error("cleanupUploads", e));
   const { data, error } = await db.rpc("admin_stats");
   if (error) throw error;
   await notifyAdmins(reportText(data));
