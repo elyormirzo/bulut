@@ -90,6 +90,25 @@ Deno.serve(async (req) => {
     // vaqtinchalik: qaysi Gemini modellari ishlashini va YouTube o'qilishini ko'rish uchun
     const yt = url.searchParams.get("yt");
     const from = url.searchParams.get("from");
+    // Annotatsiyani qayta sinash (saqlanmaydi): faqat kalit bilan.
+    const sumId = Number(url.searchParams.get("sum"));
+    if (sumId) {
+      const { data: ok } = await db.rpc("check_cron_key", { p_key: req.headers.get("x-cron-key") ?? "" });
+      if (!ok) return new Response("forbidden", { status: 401 });
+      const { data: r } = await db.from("requests").select("transcript, media_type, mime_type, screen_text")
+        .eq("id", sumId).maybeSingle();
+      if (!r?.transcript) return json({ error: "topilmadi" });
+      const isVideo = r.media_type === "video" || r.media_type === "video_note" || r.media_type === "youtube" ||
+        (r.mime_type ?? "").startsWith("video/");
+      const script: Script = url.searchParams.get("s") === "latn" ? "latn" : "cyrl";
+      const t0 = Date.now();
+      try {
+        const out = await summarize(r.transcript, Date.now() + 100_000, isVideo ? "video" : "audio", script, r.screen_text ?? "");
+        return json({ ms: Date.now() - t0, model: out.model, text: script === "cyrl" ? toCyrillic(out.text, "all") : out.text });
+      } catch (e) {
+        return json({ ms: Date.now() - t0, error: String(e).slice(0, 400) });
+      }
+    }
     const scr = url.searchParams.get("screen");
     if (scr && /^[A-Za-z0-9_-]{11}$/.test(scr)) {
       const t0 = Date.now();

@@ -14,13 +14,15 @@ const RETRY_DELAYS_MS: number[] = [];
 const MODELS = (Deno.env.get("GEMINI_MODELS") ?? "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.8-flash,gemini-flash-latest")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
-// Xulosa matndan yasaladi — yengil model yetarli va ancha tez.
-const SUMMARY_MODELS = (Deno.env.get("GEMINI_SUMMARY_MODELS") ?? "gemini-3.5-flash-lite,gemini-3.5-flash")
+// Annotatsiya sifati muhim: avval asosiy model, band bo'lsa yengili.
+const SUMMARY_MODELS = (Deno.env.get("GEMINI_SUMMARY_MODELS") ?? "gemini-3.5-flash,gemini-3.5-flash-lite")
   .split(",").map((s) => s.trim()).filter(Boolean);
+// Ekran yozuvlari uchun yengil model yetarli va ancha tez.
+const SCREEN_MODELS = ["gemini-3.5-flash-lite", ...MODELS.filter((m) => m !== "gemini-3.5-flash-lite")];
 
 // Bitta modelni qancha kutamiz (keyin keyingisiga o'tamiz).
 const TRANSCRIBE_CALL_MS = Number(Deno.env.get("GEMINI_TRANSCRIBE_CALL_MS") ?? 75_000);
-const SUMMARY_CALL_MS = Number(Deno.env.get("GEMINI_SUMMARY_CALL_MS") ?? 20_000);
+const SUMMARY_CALL_MS = Number(Deno.env.get("GEMINI_SUMMARY_CALL_MS") ?? 30_000);
 
 export const NO_SPEECH = "[[NO_SPEECH]]";
 
@@ -123,46 +125,43 @@ const W = {
 };
 
 /**
- * Annotatsiya ko'rsatmasi: 1–2 gapli kirish ("Videomaterialda … tomonidan … faoliyati tanqid qilingan. …"),
- * so'ng "Shuningdek, materialda:" ro'yxati (-magani / -ligi / -ayotgani) va "… kabi holatlar tanqid ostiga olingan."
+ * Annotatsiya ko'rsatmasi: 1–2 gapli kirish (joy, idora/amaldor, kim tanqid qilgani),
+ * so'ng "Shuningdek, materialda:" ro'yxati va yakuniy gap.
  */
 function summaryPrompt(kind: "video" | "audio", script: Script): string {
   const w = W[script];
   const label = kind === "video" ? w.video : w.audio;
-  return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning annotatsiyasini oʻzbek tilida, ${w.alphabet} yozuvida yoz.
-ENG ASOSIY URGʻU — uchta narsaga: 1) muammo JOYI (manzil); 2) tanqid qilingan DAVLAT IDORASI yoki TASHKILOT (hokimlik, MFY, vazirlik, boshqarma, korxona va h.k.); 3) tanqid qilingan AMALDOR (ism-familiyasi va lavozimi). Ular matnda yoki ekranda aytilgan boʻlsa, kirishning birinchi gapida albatta va aniq koʻrsatilsin — boshqa tafsilotlardan oldin.
-Shundan keyin — materialning salbiy (negativ) qismi: qanday holatlar tanqid qilingani.
-Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. Sarlavha, "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA va qoʻshtirnoq ichida nom qoʻyma.
+  return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning QISQA va TUSHUNARLI annotatsiyasini oʻzbek tilida, faqat ${w.alphabet} yozuvida yoz (jami 800 belgidan oshmasin).
 
-Format (aynan shunday, Markdown belgilarisiz, ${w.alphabet} yozuvida):
-${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
+Avval matnni oʻqib, oʻzing uchun aniqlab ol (javobga yozma):
+- JOY: muammo yoki voqea qayerda (viloyat, tuman yoki shahar, MFY yoki mahalla, koʻcha, muassasa nomi)?
+- IDORA va AMALDOR: qaysi davlat idorasi, tashkilot yoki amaldor (ism-familiya, lavozim) tanqid qilinyapti?
+- MUALLIF: gapirayotgan kim (oʻzini tanishtirsa)?
+- MAZMUN: materialda aslida nima haqida gap ketyapti va qanday aniq kamchiliklar aytilgan?
+
+Javob tuzilishi (Markdown belgilari, sarlavha va boʻlim nomlarisiz):
+1-qism — mazmun: 2–4 ta QISQA, sodda gap (har biri 15–20 soʻzdan oshmasin, uzun ergash gaplar va sanab ketishlar boʻlmasin). Birinchi gap "${label}" soʻzi bilan boshlansin va JOY, tanqid qilingan IDORA yoki AMALDOR (lavozimi bilan) va MUALLIFni aniq koʻrsatsin: faqat matnda bor boʻlganlarini yoz, yoʻqlarini tashlab ket. Keyingi gaplar — material aslida nima haqida, asosiy voqea va fikr. Shu qism oʻqilganda butun materialning mazmuni tushunarli boʻlsin.
+2-qism — boʻsh qatordan keyin alohida "${w.also}" qatori, keyin 2–6 band "• " bilan. Har bir band — shu materialda AYNAN aytilgan aniq kamchilik yoki holat, qisqa otlashgan ibora ("-magani", "-mayotgani", "-ganligi", "-ayotgani" kabi). Bandlar oxirida ";", oxirgisida belgi yoʻq.
+3-qism — alohida qatorda: tanqid boʻlsa "${w.closeCrit}", boʻlmasa "${w.closeNeutral}". Matnda aniq talab yoki taklif boʻlsa, yana bitta gap: "… talab qilingan." / "… taklif qilingan."
+
+Material tanqidiy boʻlmasa (masalan, tabrik, xabar, suhbat), kirishni "${label} … ${w.about}." shaklida yoz va "${w.activity}" iborasini ishlatma.
+
+QATʼIY QOIDALAR:
+- Faqat shu matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va holatlarni oʻzingdan toʻqima, umumiy gaplar bilan toʻldirma.
+- Pastdagi namunadagi soʻzlarni, ismlarni va bandlarni HECH QACHON koʻchirma — u faqat shaklni koʻrsatadi.
+- Gaplar grammatik jihatdan toʻgʻri va tushunarli boʻlsin; har bir gapni oʻqigan odam kim, qayerda, nima qilganini darhol tushunsin.
+- Salomlashish, obunaga chaqiriq, layk soʻrash kabi gaplarni eʼtiborsiz qoldir.
+- Matn rus yoki boshqa tilda boʻlsa ham annotatsiya oʻzbekcha (${w.alphabet}) boʻlsin.
+- “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi joy, ism-familiya, lavozim, idora, sana va raqamlardan ham foydalan. Kanal nomi, logotip va reklamani eʼtiborsiz qoldir.
+
+NAMUNA (faqat shakl uchun, mazmunini koʻchirma):
+${label} ${w.place} ${w.example} ${w.by} ${w.hokim} ${w.activity}. …
 
 ${w.also}
 • ${w.b1}
 • ${w.b2}
 • ${w.b3}
 ${w.closeCrit}
-
-Kirish qoidalari (1–2 gap):
-- Javobni albatta "${label}" soʻzi bilan boshla. Kirish materialning qisqa mazmunini ochib bersin.
-- Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
-- Faoliyati tanqid qilingan shaxslarni ism-familiyasi bilan yoz; lavozimi yoki tashkiloti aytilgan boʻlsa, qavs ichida qoʻsh. Bir necha kishi boʻlsa, vergul bilan sanab oʻt. Nomsiz lavozim egasi tanqid qilingan boʻlsa, lavozimni yoz (masalan: "${w.president}", "${w.hokim}"). Tashkilot boʻlsa: "<${w.tashkilot}> ${w.activity}".
-- Idora yoki amaldor matnda (yoki ekranda) aytilmagan boʻlsa, oʻzingdan taxmin qilib qoʻshma.
-- Roʻyxatdagi bandlar ham iloji boricha aniq idora yoki amaldor faoliyatidagi kamchilikka bogʻlansin.
-- Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "${label} … ${w.about}." koʻrinishida yoz.
-- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
-
-Roʻyxat qoidalari ("${w.also}"):
-- 2–6 band. Har bir band — otlashgan qisqa ibora, "-magani", "-mayotgani", "-ganligi", "-ayotgani", "ekanligi" kabi shakllarda tugasin (namunadagidek). Toʻliq gap yozma.
-- Bandlar oxirida nuqtali vergul (;) qoʻy, oxirgi bandda qoʻyma. Eng jiddiy holatlarni birinchi yoz.
-- Roʻyxatdan keyin alohida qatorda: tanqid boʻlsa — "${w.closeCrit}", tanqid boʻlmasa — "${w.closeNeutral}"
-- Agar matnda aniq taklif yoki talab aytilgan boʻlsa, oxirida bitta gap qoʻsh: "… taklif qilingan." / "… talab qilingan." Boʻlmasa yozma.
-
-Boshqa qoidalar:
-- Ism-familiya, lavozim va tashkilot nomlarini oʻzingdan toʻqima va tuzatma: faqat matnda aniq aytilganini yoz (${w.alphabet} yozuviga oʻgirib).
-- Javobdagi har bir oʻzbekcha soʻz faqat ${w.alphabet} harflarida boʻlsin, boshqa alifbo harflarini aralashtirma.
-- Faqat matnda bor narsani yoz, oʻzingdan qoʻshma. Matn rus yoki boshqa tilda boʻlsa ham annotatsiyani oʻzbekcha (${w.alphabet}) yoz.
-- “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi manzil, ism-familiya, lavozim, tashkilot, sana va raqamlarni ham hisobga ol: gapirilmagan boʻlsa ham annotatsiyaga kirit (manzil ekranda yozilgan boʻlsa — kirishda koʻrsat). Kanal nomi, logotip, reklama va obuna chaqiriqlarini eʼtiborsiz qoldir.
 `;
 }
 
@@ -197,9 +196,8 @@ export async function readScreenText(input: MediaInput, mimeType: string, deadli
       media = { fileData: { mimeType, fileUri: uploaded.uri }, ...meta };
     }
     // Yengil model birinchi: ekran yozuvlari uchun yetarli va ancha tez.
-    const models = [...SUMMARY_MODELS, ...MODELS.filter((m) => !SUMMARY_MODELS.includes(m))];
     const { text } = await runModels([media, { text: screenPrompt() }], true, deadline,
-      { mediaResolution: "MEDIA_RESOLUTION_MEDIUM", maxOutputTokens: 4096 }, models, 40_000);
+      { mediaResolution: "MEDIA_RESOLUTION_MEDIUM", maxOutputTokens: 4096 }, SCREEN_MODELS, 40_000);
     const clean = text.trim();
     return clean.includes(NO_SCREEN_TEXT) && clean.length < 20 ? "" : clean.slice(0, 4000);
   } finally {
