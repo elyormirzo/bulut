@@ -106,6 +106,7 @@ const W = {
     also: "Шунингдек, материалда:", closeCrit: "каби ҳолатлар танқид остига олинган.",
     closeNeutral: "каби масалаларга эътибор қаратилган.", about: "ҳақида сўз боради",
     b1: "йўлларнинг таъмирланмагани;", b2: "маблағлар мақсадсиз сарфланганлиги;", b3: "иш ҳақи кечиктириб берилаётгани",
+    place: "Фарғона вилояти Қува тумани Навбаҳор МФЙ Мустақиллик кўчасида",
     example: "блогер Эшмат Тошматов", president: "Президент", hokim: "туман ҳокими", tashkilot: "ташкилот",
     alphabet: "KIRILL",
   },
@@ -115,6 +116,7 @@ const W = {
     also: "Shuningdek, materialda:", closeCrit: "kabi holatlar tanqid ostiga olingan.",
     closeNeutral: "kabi masalalarga eʼtibor qaratilgan.", about: "haqida soʻz boradi",
     b1: "yoʻllarning taʼmirlanmagani;", b2: "mablagʻlar maqsadsiz sarflanganligi;", b3: "ish haqi kechiktirib berilayotgani",
+    place: "Fargʻona viloyati Quva tumani Navbahor MFY Mustaqillik koʻchasida",
     example: "bloger Eshmat Toshmatov", president: "Prezident", hokim: "tuman hokimi", tashkilot: "tashkilot",
     alphabet: "LOTIN",
   },
@@ -132,7 +134,7 @@ Asosiy urgʻu — materialning salbiy (negativ) qismiga: kim tomonidan, kimning 
 Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. Sarlavha, "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA.
 
 Format (aynan shunday, Markdown belgilarisiz, ${w.alphabet} yozuvida):
-${label} <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
+${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
 
 ${w.also}
 • ${w.b1}
@@ -145,6 +147,7 @@ Kirish qoidalari (1–2 gap):
 - Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
 - Faoliyati tanqid qilingan shaxslarni ism-familiyasi bilan yoz; lavozimi yoki tashkiloti aytilgan boʻlsa, qavs ichida qoʻsh. Bir necha kishi boʻlsa, vergul bilan sanab oʻt. Nomsiz lavozim egasi tanqid qilingan boʻlsa, lavozimni yoz (masalan: "${w.president}", "${w.hokim}"). Tashkilot boʻlsa: "<${w.tashkilot}> ${w.activity}".
 - Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "${label} … ${w.about}." koʻrinishida yoz.
+- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
 
 Roʻyxat qoidalari ("${w.also}"):
 - 2–6 band. Har bir band — otlashgan qisqa ibora, "-magani", "-mayotgani", "-ganligi", "-ayotgani", "ekanligi" kabi shakllarda tugasin (namunadagidek). Toʻliq gap yozma.
