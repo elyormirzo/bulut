@@ -101,7 +101,7 @@ const SEGMENTS_SCHEMA = {
 /** Annotatsiya shabloni so'zlari — tanlangan yozuvda (model formatni aynan shunday takrorlashi uchun). */
 const W = {
   cyrl: {
-    video: "Видеоматериалда", audio: "Аудиоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
+    video: "сарлавҳали видеоматериалда", audio: "сарлавҳали аудиоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
     author: "муаллиф: роли Исм Фамилия", target: "Исм Фамилия (лавозими)",
     also: "Шунингдек, материалда:", closeCrit: "каби ҳолатлар танқид остига олинган.",
     closeNeutral: "каби масалаларга эътибор қаратилган.", about: "ҳақида сўз боради",
@@ -111,7 +111,7 @@ const W = {
     alphabet: "KIRILL",
   },
   latn: {
-    video: "Videomaterialda", audio: "Audiomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
+    video: "sarlavhali videomaterialda", audio: "sarlavhali audiomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
     author: "muallif: roli Ism Familiya", target: "Ism Familiya (lavozimi)",
     also: "Shuningdek, materialda:", closeCrit: "kabi holatlar tanqid ostiga olingan.",
     closeNeutral: "kabi masalalarga eʼtibor qaratilgan.", about: "haqida soʻz boradi",
@@ -131,10 +131,10 @@ function summaryPrompt(kind: "video" | "audio", script: Script): string {
   const label = kind === "video" ? w.video : w.audio;
   return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning annotatsiyasini oʻzbek tilida, ${w.alphabet} yozuvida yoz.
 Asosiy urgʻu — materialning salbiy (negativ) qismiga: kim tomonidan, kimning faoliyati va qanday holatlar tanqid qilingani.
-Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. Sarlavha, "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA.
+Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA (faqat pastdagi formatga amal qil).
 
 Format (aynan shunday, Markdown belgilarisiz, ${w.alphabet} yozuvida):
-${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
+«<sarlavha>» ${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
 
 ${w.also}
 • ${w.b1}
@@ -143,11 +143,12 @@ ${w.also}
 ${w.closeCrit}
 
 Kirish qoidalari (1–2 gap):
-- Javobni albatta "${label}" soʻzi bilan boshla. Kirish materialning qisqa mazmunini ochib bersin.
-- Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
+- Javobni albatta qoʻshtirnoq ichidagi SARLAVHA bilan boshla, undan keyin "${label}" soʻzlari kelsin: «…» ${label} … Kirish materialning qisqa mazmunini ochib bersin.
+- SARLAVHA: “Ekrandagi yozuvlar” ichida videoning sarlavhasi boʻlsa (odatda boshida chiqadigan katta yozuv, mavzu nomi), aynan oʻshani ol — soʻzlarini oʻzgartirma, faqat ${w.alphabet} yozuviga oʻgir. Ekranda sarlavha boʻlmasa, pastda berilgan “Zaxira sarlavha”ni aynan ishlat.
+- Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "«…» ${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "«…» ${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
 - Faoliyati tanqid qilingan shaxslarni ism-familiyasi bilan yoz; lavozimi yoki tashkiloti aytilgan boʻlsa, qavs ichida qoʻsh. Bir necha kishi boʻlsa, vergul bilan sanab oʻt. Nomsiz lavozim egasi tanqid qilingan boʻlsa, lavozimni yoz (masalan: "${w.president}", "${w.hokim}"). Tashkilot boʻlsa: "<${w.tashkilot}> ${w.activity}".
-- Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "${label} … ${w.about}." koʻrinishida yoz.
-- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
+- Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "«…» ${label} … ${w.about}." koʻrinishida yoz.
+- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "«…» ${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
 
 Roʻyxat qoidalari ("${w.also}"):
 - 2–6 band. Har bir band — otlashgan qisqa ibora, "-magani", "-mayotgani", "-ganligi", "-ayotgani", "ekanligi" kabi shakllarda tugasin (namunadagidek). Toʻliq gap yozma.
@@ -159,9 +160,49 @@ Boshqa qoidalar:
 - Ism-familiya, lavozim va tashkilot nomlarini oʻzingdan toʻqima va tuzatma: faqat matnda aniq aytilganini yoz (${w.alphabet} yozuviga oʻgirib).
 - Javobdagi har bir oʻzbekcha soʻz faqat ${w.alphabet} harflarida boʻlsin, boshqa alifbo harflarini aralashtirma.
 - Faqat matnda bor narsani yoz, oʻzingdan qoʻshma. Matn rus yoki boshqa tilda boʻlsa ham annotatsiyani oʻzbekcha (${w.alphabet}) yoz.
-
-Matn:
+- “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi sarlavha, manzil, ism-familiya, lavozim, tashkilot, sana va raqamlarni ham hisobga ol: gapirilmagan boʻlsa ham annotatsiyaga kirit (manzil ekranda yozilgan boʻlsa — kirishda koʻrsat). Kanal nomi, logotip, reklama va obuna chaqiriqlarini eʼtiborsiz qoldir.
 `;
+}
+
+/** Videoda ekranda ko'ringan yozuvlarni o'qish ko'rsatmasi. */
+function screenPrompt(): string {
+  return `Bu videoda EKRANDA KOʻRINADIGAN YOZUVLARNI aniqla: sarlavhalar, titrlar va subtitrlar, joy nomlari va manzillar, ism-familiya va lavozimlar, tashkilot nomlari, sanalar, raqamlar, plakat, eʼlon va lavhalardagi matnlar.
+Qoidalar:
+- Har bir yozuvni bir marta, birinchi koʻringan vaqti bilan alohida qatorda yoz: [MM:SS] yozuv
+- Yozuvni oʻzgartirmasdan, ekrandagi tilida va alifbosida yoz. Tarjima qilma, izoh qoʻshma.
+- Ovozli nutqni yozma — faqat ekrandagi matn.
+- Kanal logotipi, “subscribe”/“obuna boʻling”, ijtimoiy tarmoq belgilari, soat kabi doimiy bezaklarni yozma.
+- Ekranda hech qanday mazmunli yozuv boʻlmasa, faqat ${NO_SCREEN_TEXT} deb yoz.`;
+}
+
+export const NO_SCREEN_TEXT = "[[NONE]]";
+const SCREEN_MAX_SEC = 20 * 60; // sarlavha va asosiy ma'lumot odatda boshida — tokenni tejaymiz
+
+/** Videodagi ekran yozuvlarini o'qiydi ([MM:SS] yozuv qatorlari). Yozuv bo'lmasa — bo'sh satr. */
+export async function readScreenText(input: MediaInput, mimeType: string, deadline: number, durationSec?: number | null):
+  Promise<string> {
+  const span = Math.min(durationSec || SCREEN_MAX_SEC, SCREEN_MAX_SEC);
+  const meta = { videoMetadata: { fps: span <= 300 ? 1 : 0.3, endOffset: `${Math.ceil(span)}s` } };
+  let uploaded: { name: string; uri: string } | null = null;
+  try {
+    let media: Record<string, unknown>;
+    if (!(input instanceof Uint8Array)) {
+      media = { fileData: { fileUri: input.url, ...(input.mimeType ? { mimeType: input.mimeType } : {}) }, ...meta };
+    } else if (input.length <= INLINE_MAX_BYTES) {
+      media = { inlineData: { mimeType, data: encodeBase64(input) }, ...meta };
+    } else {
+      uploaded = await uploadFile(input, mimeType);
+      media = { fileData: { mimeType, fileUri: uploaded.uri }, ...meta };
+    }
+    // Yengil model birinchi: ekran yozuvlari uchun yetarli va ancha tez.
+    const models = [...SUMMARY_MODELS, ...MODELS.filter((m) => !SUMMARY_MODELS.includes(m))];
+    const { text } = await runModels([media, { text: screenPrompt() }], true, deadline,
+      { mediaResolution: "MEDIA_RESOLUTION_MEDIUM", maxOutputTokens: 4096 }, models, 40_000);
+    const clean = text.trim();
+    return clean.includes(NO_SCREEN_TEXT) && clean.length < 20 ? "" : clean.slice(0, 4000);
+  } finally {
+    if (uploaded) await deleteGeminiFile(uploaded.name);
+  }
 }
 
 /** Gemini limiti yoki vaqtincha band — foydalanuvchiga "navbat ko'p" deyiladi. */
@@ -224,10 +265,23 @@ export function summarize(
   deadline: number,
   kind: "video" | "audio",
   script: Script = "cyrl",
+  screenText = "",
 ): Promise<Transcript> {
   const models = [...SUMMARY_MODELS, ...MODELS.filter((m) => !SUMMARY_MODELS.includes(m))];
-  return runModels([{ text: summaryPrompt(kind, script) + transcript }], false, deadline,
+  const screen = screenText ? `\nEkrandagi yozuvlar (videoda koʻringan matnlar):\n${screenText}\n` : "";
+  const fallback = `\nZaxira sarlavha (ekranda sarlavha boʻlmasa): «${firstSentence(transcript)}»\n`;
+  return runModels([{ text: `${summaryPrompt(kind, script)}${screen}${fallback}\nMatn:\n${transcript}` }], false, deadline,
     { temperature: 0.2, maxOutputTokens: 2048 }, models, SUMMARY_CALL_MS);
+}
+
+/** Matndagi birinchi gap (sarlavha o'rniga). Juda uzun bo'lsa ~14 so'zgacha qisqartiriladi. */
+export function firstSentence(text: string): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  const m = t.match(/^(.+?[.!?…])(\s|$)/);
+  let s = (m ? m[1] : t).replace(/[.…]+$/, "").trim();
+  const words = s.split(" ");
+  if (words.length > 14) s = words.slice(0, 14).join(" ") + "…";
+  return s.replace(/[«»"]/g, "");
 }
 
 /** Modellarni navbat bilan sinaydi: band (503/429) yoki topilmasa keyingisiga o'tadi. */
@@ -275,7 +329,7 @@ async function generate(
   deadline = callDeadline,
 ): Promise<string> {
   const generationConfig: Record<string, unknown> = { temperature: 0, maxOutputTokens: 32768, ...extra };
-  if (isVideo) generationConfig.mediaResolution = "MEDIA_RESOLUTION_LOW";
+  if (isVideo && !generationConfig.mediaResolution) generationConfig.mediaResolution = "MEDIA_RESOLUTION_LOW";
   // "O'ylash"ni minimal qilamiz: transkripsiya uchun keraksiz va juda sekinlashtiradi.
   if (model.startsWith("gemini-2.5")) generationConfig.thinkingConfig = { thinkingBudget: 0 };
   else generationConfig.thinkingConfig = { thinkingLevel: "minimal" };

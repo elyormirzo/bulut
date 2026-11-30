@@ -33,6 +33,7 @@ import {
   diagnoseYoutube,
   diagnoseYoutubeClip,
   NO_SPEECH,
+  readScreenText,
   type Script,
   summarize,
   TimeoutError,
@@ -89,6 +90,17 @@ Deno.serve(async (req) => {
     // vaqtinchalik: qaysi Gemini modellari ishlashini va YouTube o'qilishini ko'rish uchun
     const yt = url.searchParams.get("yt");
     const from = url.searchParams.get("from");
+    const scr = url.searchParams.get("screen");
+    if (scr && /^[A-Za-z0-9_-]{11}$/.test(scr)) {
+      const t0 = Date.now();
+      try {
+        const text = await readScreenText({ url: `https://www.youtube.com/watch?v=${scr}` }, "video/*", Date.now() + 90_000,
+          Number(url.searchParams.get("dur")) || null);
+        return json({ ms: Date.now() - t0, text });
+      } catch (e) {
+        return json({ ms: Date.now() - t0, error: String(e).slice(0, 400) });
+      }
+    }
     if (yt && from) return json(await diagnoseYoutubeClip(yt, Number(from), Number(url.searchParams.get("to"))));
     return json(yt ? await diagnoseYoutube(yt) : await diagnose(url.searchParams.get("m")?.split(",")));
   }
@@ -963,7 +975,7 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     .eq("status", "done")
     .not("transcript", "is", null)
     .or(`sum_status.is.null,sum_status.eq.failed,and(sum_status.eq.processing,sum_at.lt.${staleIso()})`)
-    .select("id, transcript, message_id, media_type, mime_type")
+    .select("id, transcript, message_id, media_type, mime_type, file_id, source_url, duration_sec, screen_text")
     .maybeSingle();
   if (error) throw error;
   if (!req) {
@@ -979,7 +991,9 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
   try {
     const isVideo = req.media_type === "video" || req.media_type === "video_note" ||
       (req.mime_type ?? "").startsWith("video/");
-    const sum = await summarize(req.transcript, Date.now() + GEMINI_BUDGET_MS, isVideo ? "video" : "audio", script);
+    const deadline = Date.now() + GEMINI_BUDGET_MS;
+    const screen = isVideo ? await screenTextFor(req, deadline) : "";
+    const sum = await summarize(req.transcript, deadline, isVideo ? "video" : "audio", script, screen);
     const { model } = sum;
     // Annotatsiya doim o'zbekcha: kirill tanlangan bo'lsa, qochib ketgan lotin so'zlarni o'giramiz.
     const text = script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text;
@@ -993,6 +1007,30 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     await editMessage(chatId, status.message_id, busy ? T.tsBusy : T.sumFailed,
       inlineKeyboard([{ text: TS[script].sumButton, callback_data: `sum:${requestId}` }])).catch(() => {});
     await setSum(requestId, "failed");
+  }
+}
+
+/**
+ * Videodagi ekran yozuvlari (sarlavha, manzil, ismlar) — annotatsiya uchun.
+ * Bir marta o'qilib, bazada saqlanadi. Xato bo'lsa annotatsiya ularsiz tayyorlanadi.
+ */
+// deno-lint-ignore no-explicit-any
+async function screenTextFor(req: any, deadline: number): Promise<string> {
+  if (req.screen_text !== null && req.screen_text !== undefined) return req.screen_text;
+  if (!req.file_id && !req.source_url) return ""; // /katta orqali kelgan — faqat ovoz bor
+  try {
+    const input = req.source_url
+      ? { url: req.source_url as string }
+      : await downloadFile(req.file_id);
+    // Ekran yozuvlariga ko'pi bilan ~50 s; qolgan vaqt annotatsiyaning o'ziga.
+    const text = await readScreenText(input, req.mime_type ?? "video/mp4", Math.min(deadline - 30_000, Date.now() + 50_000),
+      req.duration_sec);
+    await db.from("requests").update({ screen_text: text }).eq("id", req.id);
+    console.log(`screen ${req.id}: ${text.length} belgi`);
+    return text;
+  } catch (e) {
+    console.warn(`screen ${req.id}:`, String(e).slice(0, 200));
+    return "";
   }
 }
 
