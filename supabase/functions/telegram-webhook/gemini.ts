@@ -144,7 +144,7 @@ ${w.closeCrit}
 
 Kirish qoidalari (1–2 gap):
 - Javobni albatta qoʻshtirnoq ichidagi SARLAVHA bilan boshla, undan keyin "${label}" soʻzlari kelsin: «…» ${label} … Kirish materialning qisqa mazmunini ochib bersin.
-- SARLAVHA: “Ekrandagi yozuvlar” ichida videoning sarlavhasi boʻlsa (odatda boshida chiqadigan katta yozuv, mavzu nomi), aynan oʻshani ol — soʻzlarini oʻzgartirma, faqat ${w.alphabet} yozuviga oʻgir. Ekranda sarlavha boʻlmasa, pastda berilgan “Zaxira sarlavha”ni aynan ishlat.
+- SARLAVHA: “Ekrandagi yozuvlar” ichida videoning sarlavhasi boʻlsa (odatda boshida chiqadigan katta yozuv, mavzu nomi), aynan oʻshani ol — soʻzlarini oʻzgartirma, faqat ${w.alphabet} yozuviga oʻgir. Ekranda sarlavha boʻlmasa, pastda berilgan “Zaxira sarlavha”ni ishlat (matndagi birinchi mazmunli gap). Agar u ham salomlashish, kun yoki sanani aytish, oʻzini tanishtirish, kanalga chaqiriq kabi mavzuga aloqasiz gap boʻlsa, uni ishlatma — oʻrniga materialning asosiy mavzusini 4–8 soʻzda aniq ifodalovchi sarlavha tuz (matndagi soʻzlardan foydalan, masalan: «Замондош кўчасидаги йўллар аҳволи»). Sarlavhada “Assalomu alaykum”, “Hurmatli…”, “Bugun…” kabi soʻzlar boʻlmasin.
 - Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "«…» ${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "«…» ${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
 - Faoliyati tanqid qilingan shaxslarni ism-familiyasi bilan yoz; lavozimi yoki tashkiloti aytilgan boʻlsa, qavs ichida qoʻsh. Bir necha kishi boʻlsa, vergul bilan sanab oʻt. Nomsiz lavozim egasi tanqid qilingan boʻlsa, lavozimni yoz (masalan: "${w.president}", "${w.hokim}"). Tashkilot boʻlsa: "<${w.tashkilot}> ${w.activity}".
 - Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "«…» ${label} … ${w.about}." koʻrinishida yoz.
@@ -274,11 +274,35 @@ export function summarize(
     { temperature: 0.2, maxOutputTokens: 2048 }, models, SUMMARY_CALL_MS);
 }
 
-/** Matndagi birinchi gap (sarlavha o'rniga). Juda uzun bo'lsa ~14 so'zgacha qisqartiriladi. */
+/** Salomlashish, sana, tanishtiruv kabi kirish iboralari (sarlavha boʻla olmaydi). */
+const FILLER = new RegExp(
+  "^(" + [
+    "as+alomu? ?alaykum", "ассалому? ?алайкум", "salom", "салом", "va ?alaykum", "ва ?алайкум",
+    "xayrli (kun|tong|kech|oqshom)", "хайрли (кун|тонг|кеч|оқшом)",
+    "hurmatli", "ҳурматли", "хурматли", "aziz", "азиз", "qadrli", "қадрли", "assalom", "ассалом",
+    "bugun", "бугун", "xush kelibsiz", "хуш келибсиз", "kanal", "канал", "obuna", "обуна",
+    "mening ismim", "менинг исмим", "men ", "мен ", "здравствуйте", "добрый", "привет",
+    "(do|bir|ya)?shanba", "(ду|бир|я)?шанба", "(sesh|chor|pay)shanba", "(сеш|чор|пай)шанба", "juma", "жума",
+    "yaxshimisiz", "яхшимисиз", "qalaysiz", "қалайсиз", "калайсиз",
+  ].join("|") + ")", "i");
+
+/**
+ * Zaxira sarlavha: matndagi birinchi mazmunli gap. Boshidagi salomlashish va kirish
+ * boʻlaklari (vergulgacha) tashlab yuboriladi. Juda uzun boʻlsa ~14 soʻzgacha qisqartiriladi.
+ */
 export function firstSentence(text: string): string {
   const t = text.replace(/\s+/g, " ").trim();
-  const m = t.match(/^(.+?[.!?…])(\s|$)/);
-  let s = (m ? m[1] : t).replace(/[.…]+$/, "").trim();
+  const sentences = (t.match(/[^.!?…]+[.!?…]*/g) ?? [t]).slice(0, 12);
+  let pick = "";
+  for (const raw of sentences) {
+    const clauses = raw.replace(/[.!?…]+$/, "").split(/[,;:—–-]\s+/).map((c) => c.trim()).filter(Boolean);
+    const filler = (c: string) => c.split(" ").length < 2 || (FILLER.test(c) && c.split(" ").length <= 5);
+    while (clauses.length && filler(clauses[0])) clauses.shift();
+    const rest = clauses.join(", ");
+    if (rest.split(" ").length >= 3) { pick = rest; break; }
+  }
+  let s = (pick || sentences[0] || t).replace(/[.!?…]+$/, "").trim();
+  s = s.charAt(0).toUpperCase() + s.slice(1);
   const words = s.split(" ");
   if (words.length > 14) s = words.slice(0, 14).join(" ") + "…";
   return s.replace(/[«»"]/g, "");
