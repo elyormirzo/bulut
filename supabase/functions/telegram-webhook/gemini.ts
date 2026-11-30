@@ -101,7 +101,7 @@ const SEGMENTS_SCHEMA = {
 /** Annotatsiya shabloni so'zlari — tanlangan yozuvda (model formatni aynan shunday takrorlashi uchun). */
 const W = {
   cyrl: {
-    video: "сарлавҳали видеоматериалда", audio: "сарлавҳали аудиоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
+    video: "Видеоматериалда", audio: "Аудиоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
     author: "муаллиф: роли Исм Фамилия", target: "Исм Фамилия (лавозими)",
     also: "Шунингдек, материалда:", closeCrit: "каби ҳолатлар танқид остига олинган.",
     closeNeutral: "каби масалаларга эътибор қаратилган.", about: "ҳақида сўз боради",
@@ -111,7 +111,7 @@ const W = {
     alphabet: "KIRILL",
   },
   latn: {
-    video: "sarlavhali videomaterialda", audio: "sarlavhali audiomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
+    video: "Videomaterialda", audio: "Audiomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
     author: "muallif: roli Ism Familiya", target: "Ism Familiya (lavozimi)",
     also: "Shuningdek, materialda:", closeCrit: "kabi holatlar tanqid ostiga olingan.",
     closeNeutral: "kabi masalalarga eʼtibor qaratilgan.", about: "haqida soʻz boradi",
@@ -130,11 +130,12 @@ function summaryPrompt(kind: "video" | "audio", script: Script): string {
   const w = W[script];
   const label = kind === "video" ? w.video : w.audio;
   return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning annotatsiyasini oʻzbek tilida, ${w.alphabet} yozuvida yoz.
-Asosiy urgʻu — materialning salbiy (negativ) qismiga: kim tomonidan, kimning faoliyati va qanday holatlar tanqid qilingani.
-Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA (faqat pastdagi formatga amal qil).
+ENG ASOSIY URGʻU — uchta narsaga: 1) muammo JOYI (manzil); 2) tanqid qilingan DAVLAT IDORASI yoki TASHKILOT (hokimlik, MFY, vazirlik, boshqarma, korxona va h.k.); 3) tanqid qilingan AMALDOR (ism-familiyasi va lavozimi). Ular matnda yoki ekranda aytilgan boʻlsa, kirishning birinchi gapida albatta va aniq koʻrsatilsin — boshqa tafsilotlardan oldin.
+Shundan keyin — materialning salbiy (negativ) qismi: qanday holatlar tanqid qilingani.
+Annotatsiya QISQA boʻlsin: jami 700 belgidan oshmasin. Sarlavha, "Asosiy fikr", "Muhim nuqtalar", "Tanqid qilingan masalalar" kabi boʻlim nomlarini YOZMA va qoʻshtirnoq ichida nom qoʻyma.
 
 Format (aynan shunday, Markdown belgilarisiz, ${w.alphabet} yozuvida):
-«<sarlavha>» ${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
+${label} <manzil, agar aytilgan boʻlsa> <${w.author}> ${w.by} <${w.target}> ${w.activity}. <Yana 1 gap: material qisqacha nima haqida.>
 
 ${w.also}
 • ${w.b1}
@@ -143,12 +144,13 @@ ${w.also}
 ${w.closeCrit}
 
 Kirish qoidalari (1–2 gap):
-- Javobni albatta qoʻshtirnoq ichidagi SARLAVHA bilan boshla, undan keyin "${label}" soʻzlari kelsin: «…» ${label} … Kirish materialning qisqa mazmunini ochib bersin.
-- SARLAVHA: “Ekrandagi yozuvlar” ichida videoning sarlavhasi boʻlsa (odatda boshida chiqadigan katta yozuv, mavzu nomi), aynan oʻshani ol — soʻzlarini oʻzgartirma, faqat ${w.alphabet} yozuviga oʻgir. Ekranda sarlavha boʻlmasa, pastda berilgan “Zaxira sarlavha”ni ishlat (matndagi birinchi mazmunli gap). Agar u ham salomlashish, kun yoki sanani aytish, oʻzini tanishtirish, kanalga chaqiriq kabi mavzuga aloqasiz gap boʻlsa, uni ishlatma — oʻrniga materialning asosiy mavzusini 4–8 soʻzda aniq ifodalovchi sarlavha tuz (matndagi soʻzlardan foydalan, masalan: «Замондош кўчасидаги йўллар аҳволи»). Sarlavhada “Assalomu alaykum”, “Hurmatli…”, “Bugun…” kabi soʻzlar boʻlmasin.
-- Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "«…» ${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "«…» ${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
+- Javobni albatta "${label}" soʻzi bilan boshla. Kirish materialning qisqa mazmunini ochib bersin.
+- Muallif — gapirayotgan shaxs. U oʻzini tanishtirsa yoki matnda nomi aniq aytilsa: "${label} <roli> <Ism Familiya> ${w.by} …" (masalan: "${label} ${w.example} ${w.by} …"). Roli aytilmagan boʻlsa — faqat ism-familiya. Muallif nomaʼlum boʻlsa, "… ${w.by}" qismini yozma.
 - Faoliyati tanqid qilingan shaxslarni ism-familiyasi bilan yoz; lavozimi yoki tashkiloti aytilgan boʻlsa, qavs ichida qoʻsh. Bir necha kishi boʻlsa, vergul bilan sanab oʻt. Nomsiz lavozim egasi tanqid qilingan boʻlsa, lavozimni yoz (masalan: "${w.president}", "${w.hokim}"). Tashkilot boʻlsa: "<${w.tashkilot}> ${w.activity}".
-- Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "«…» ${label} … ${w.about}." koʻrinishida yoz.
-- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "«…» ${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
+- Idora yoki amaldor matnda (yoki ekranda) aytilmagan boʻlsa, oʻzingdan taxmin qilib qoʻshma.
+- Roʻyxatdagi bandlar ham iloji boricha aniq idora yoki amaldor faoliyatidagi kamchilikka bogʻlansin.
+- Aniq shaxs yoki tashkilot tanqid qilinmagan boʻlsa, kirishni "${label} … ${w.about}." koʻrinishida yoz.
+- MANZIL MAJBURIY: matnda muammo joyi aytilgan boʻlsa (viloyat, shahar yoki tuman, MFY yoki mahalla, koʻcha, uy raqami, muassasa yoki obyekt nomi), uni kirishning birinchi gapida matndagidek TOʻLIQ yoz — hech bir qismini tushirib qoldirma va qisqartirma. Masalan: "${label} ${w.place} …". Manzil aytilmagan boʻlsa, oʻzingdan toʻqima.
 
 Roʻyxat qoidalari ("${w.also}"):
 - 2–6 band. Har bir band — otlashgan qisqa ibora, "-magani", "-mayotgani", "-ganligi", "-ayotgani", "ekanligi" kabi shakllarda tugasin (namunadagidek). Toʻliq gap yozma.
@@ -160,7 +162,7 @@ Boshqa qoidalar:
 - Ism-familiya, lavozim va tashkilot nomlarini oʻzingdan toʻqima va tuzatma: faqat matnda aniq aytilganini yoz (${w.alphabet} yozuviga oʻgirib).
 - Javobdagi har bir oʻzbekcha soʻz faqat ${w.alphabet} harflarida boʻlsin, boshqa alifbo harflarini aralashtirma.
 - Faqat matnda bor narsani yoz, oʻzingdan qoʻshma. Matn rus yoki boshqa tilda boʻlsa ham annotatsiyani oʻzbekcha (${w.alphabet}) yoz.
-- “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi sarlavha, manzil, ism-familiya, lavozim, tashkilot, sana va raqamlarni ham hisobga ol: gapirilmagan boʻlsa ham annotatsiyaga kirit (manzil ekranda yozilgan boʻlsa — kirishda koʻrsat). Kanal nomi, logotip, reklama va obuna chaqiriqlarini eʼtiborsiz qoldir.
+- “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi manzil, ism-familiya, lavozim, tashkilot, sana va raqamlarni ham hisobga ol: gapirilmagan boʻlsa ham annotatsiyaga kirit (manzil ekranda yozilgan boʻlsa — kirishda koʻrsat). Kanal nomi, logotip, reklama va obuna chaqiriqlarini eʼtiborsiz qoldir.
 `;
 }
 
@@ -269,43 +271,8 @@ export function summarize(
 ): Promise<Transcript> {
   const models = [...SUMMARY_MODELS, ...MODELS.filter((m) => !SUMMARY_MODELS.includes(m))];
   const screen = screenText ? `\nEkrandagi yozuvlar (videoda koʻringan matnlar):\n${screenText}\n` : "";
-  const fallback = `\nZaxira sarlavha (ekranda sarlavha boʻlmasa): «${firstSentence(transcript)}»\n`;
-  return runModels([{ text: `${summaryPrompt(kind, script)}${screen}${fallback}\nMatn:\n${transcript}` }], false, deadline,
+  return runModels([{ text: `${summaryPrompt(kind, script)}${screen}\nMatn:\n${transcript}` }], false, deadline,
     { temperature: 0.2, maxOutputTokens: 2048 }, models, SUMMARY_CALL_MS);
-}
-
-/** Salomlashish, sana, tanishtiruv kabi kirish iboralari (sarlavha boʻla olmaydi). */
-const FILLER = new RegExp(
-  "^(" + [
-    "as+alomu? ?alaykum", "ассалому? ?алайкум", "salom", "салом", "va ?alaykum", "ва ?алайкум",
-    "xayrli (kun|tong|kech|oqshom)", "хайрли (кун|тонг|кеч|оқшом)",
-    "hurmatli", "ҳурматли", "хурматли", "aziz", "азиз", "qadrli", "қадрли", "assalom", "ассалом",
-    "bugun", "бугун", "xush kelibsiz", "хуш келибсиз", "kanal", "канал", "obuna", "обуна",
-    "mening ismim", "менинг исмим", "men ", "мен ", "здравствуйте", "добрый", "привет",
-    "(do|bir|ya)?shanba", "(ду|бир|я)?шанба", "(sesh|chor|pay)shanba", "(сеш|чор|пай)шанба", "juma", "жума",
-    "yaxshimisiz", "яхшимисиз", "qalaysiz", "қалайсиз", "калайсиз",
-  ].join("|") + ")", "i");
-
-/**
- * Zaxira sarlavha: matndagi birinchi mazmunli gap. Boshidagi salomlashish va kirish
- * boʻlaklari (vergulgacha) tashlab yuboriladi. Juda uzun boʻlsa ~14 soʻzgacha qisqartiriladi.
- */
-export function firstSentence(text: string): string {
-  const t = text.replace(/\s+/g, " ").trim();
-  const sentences = (t.match(/[^.!?…]+[.!?…]*/g) ?? [t]).slice(0, 12);
-  let pick = "";
-  for (const raw of sentences) {
-    const clauses = raw.replace(/[.!?…]+$/, "").split(/[,;:—–-]\s+/).map((c) => c.trim()).filter(Boolean);
-    const filler = (c: string) => c.split(" ").length < 2 || (FILLER.test(c) && c.split(" ").length <= 5);
-    while (clauses.length && filler(clauses[0])) clauses.shift();
-    const rest = clauses.join(", ");
-    if (rest.split(" ").length >= 3) { pick = rest; break; }
-  }
-  let s = (pick || sentences[0] || t).replace(/[.!?…]+$/, "").trim();
-  s = s.charAt(0).toUpperCase() + s.slice(1);
-  const words = s.split(" ");
-  if (words.length > 14) s = words.slice(0, 14).join(" ") + "…";
-  return s.replace(/[«»"]/g, "");
 }
 
 /** Modellarni navbat bilan sinaydi: band (503/429) yoki topilmasa keyingisiga o'tadi. */
