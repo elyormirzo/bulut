@@ -124,44 +124,46 @@ const W = {
   },
 };
 
+/** Foydalanuvchi bergan namunaviy annotatsiya (uslub uchun). */
+const SAMPLE = `Видеоматериалда жазони ижро этиш муассасасида сақланаётган блогер А.Мўминовнинг 8 кундан буён очлик эълон қилгани, колония маъмурияти (хусусан, муассаса ходимлари А.Болтаев, О.Бегматов) томонидан сохта айбловлар билан 3 суткага изоляторга жойлаштирилгани, тиббий қисмга ётқизилишига тўсқинлик қилинаётгани ҳамда шаънини таҳқирловчи ҳолатларга дуч келаётгани ҳақидаги аудиомурожаатлари эълон қилинган.
+Материал муаллифи ушбу аудиоёзувларга таянган ҳолда А.Мўминовни «Президент Мирзиёевнинг сиёсий маҳбуси» деб атаб, унинг ҳибсга олиниши ва колониядаги оғир шароитларини давлат раҳбари бошчилигидаги ҳукуматнинг сиёсий буюртмаси, сўз эркинлигига нисбатан босим ва «террор сиёсати» сифатида кескин танқид қилади.`;
+
 /**
- * Annotatsiya ko'rsatmasi: 1–2 gapli kirish (joy, idora/amaldor, kim tanqid qilgani),
- * so'ng "Shuningdek, materialda:" ro'yxati va yakuniy gap.
+ * Annotatsiya ko'rsatmasi: 1-xatboshi — materialda nima ko'rsatilgan (kim, qayerda, nima bo'lgan);
+ * 2-xatboshi — muallif kimni va nimani tanqid qilyapti; ixtiyoriy "Shuningdek, materialda:" ro'yxati.
  */
 function summaryPrompt(kind: "video" | "audio", script: Script): string {
   const w = W[script];
   const label = kind === "video" ? w.video : w.audio;
-  return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning QISQA va TUSHUNARLI annotatsiyasini oʻzbek tilida, faqat ${w.alphabet} yozuvida yoz (jami 800 belgidan oshmasin).
+  return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning annotatsiyasini oʻzbek tilida, faqat ${w.alphabet} yozuvida, rasmiy-axborot uslubida yoz.
 
-Avval matnni oʻqib, oʻzing uchun aniqlab ol (javobga yozma):
-- JOY: muammo yoki voqea qayerda (viloyat, tuman yoki shahar, MFY yoki mahalla, koʻcha, muassasa nomi)?
-- IDORA va AMALDOR: qaysi davlat idorasi, tashkilot yoki amaldor (ism-familiya, lavozim) tanqid qilinyapti?
-- MUALLIF: gapirayotgan kim (oʻzini tanishtirsa)?
-- MAZMUN: materialda aslida nima haqida gap ketyapti va qanday aniq kamchiliklar aytilgan?
+ENG ASOSIY URGʻU (har doim): materialda quyidagilarga nisbatan aytilgan har qanday gap, baho, ayblov yoki talab annotatsiyada ALBATTA va birinchi navbatda koʻrsatilsin:
+Prezident; Prezident oila aʼzolari; Prezident Administratsiyasi; hukumat, vazirlar va boshqa amaldorlar; hokimlar va boshqa davlat xizmatchilari; davlat idoralari va tashkilotlari (IIV, prokuratura, sud, DXX, koloniya maʼmuriyati va h.k.); blogerlar, jurnalistlar, huquq himoyachilari, muxolifatchilar va siyosatchilar.
+Bu shaxslar haqidagi gaplarni yumshatma va tushirib qoldirma: kim, kimga nisbatan nima degani aniq yozilsin, eng keskin iboralar «…» ichida aynan keltirilsin (masalan, Prezidentga isteʼfo talabi, «terror siyosati» kabi baholar). Annotatsiyaning qolgan qismi shu urgʻuga boʻysunsin.
 
-Javob tuzilishi (Markdown belgilari, sarlavha va boʻlim nomlarisiz):
-1-qism — mazmun: 2–4 ta QISQA, sodda gap (har biri 15–20 soʻzdan oshmasin, uzun ergash gaplar va sanab ketishlar boʻlmasin). Birinchi gap "${label}" soʻzi bilan boshlansin va JOY, tanqid qilingan IDORA yoki AMALDOR (lavozimi bilan) va MUALLIFni aniq koʻrsatsin: faqat matnda bor boʻlganlarini yoz, yoʻqlarini tashlab ket. Keyingi gaplar — material aslida nima haqida, asosiy voqea va fikr. Shu qism oʻqilganda butun materialning mazmuni tushunarli boʻlsin.
-2-qism — boʻsh qatordan keyin alohida "${w.also}" qatori, keyin 2–6 band "• " bilan. Har bir band — shu materialda AYNAN aytilgan aniq kamchilik yoki holat, qisqa otlashgan ibora ("-magani", "-mayotgani", "-ganligi", "-ayotgani" kabi). Bandlar oxirida ";", oxirgisida belgi yoʻq.
-3-qism — alohida qatorda: tanqid boʻlsa "${w.closeCrit}", boʻlmasa "${w.closeNeutral}". Matnda aniq talab yoki taklif boʻlsa, yana bitta gap: "… talab qilingan." / "… taklif qilingan."
+Avval matnni diqqat bilan oʻqib, oʻzing uchun aniqlab ol (javobga yozma):
+- Materialda KIM gapiryapti: material muallifi (bloger, jurnalist) va materialga qoʻshilgan boshqa ovozlar (masalan, mahbusning audiomurojaati, intervyu beruvchi) — ularni bir-biri bilan adashtirma. Gapirayotgan shaxsning ismini matndan aniqlashga harakat qil.
+- JOY: voqea qayerda (viloyat, tuman, MFY, koʻcha, muassasa — masalan, jazoni ijro etish muassasasi, maktab, kasalxona)?
+- Kimlar tilga olingan: tanqid qilingan amaldorlar, xodimlar, idoralar (ism-familiyasi, lavozimi bilan).
+- Muallif aslida NIMANI va KIMNI tanqid qilyapti, qanday keskin iboralar ishlatyapti?
 
-Material tanqidiy boʻlmasa (masalan, tabrik, xabar, suhbat), kirishni "${label} … ${w.about}." shaklida yoz va "${w.activity}" iborasini ishlatma.
+QALIN AJRATISH: Prezident, uning oilasi, Administratsiyasi, amaldorlar, hokimlar, davlat idoralari, blogerlar, huquq himoyachilari, muxolifatchilar va siyosatchilar haqidagi eng muhim iboralarni hamda materialdagi eng muhim tanqidiy va salbiy holatlarni ikki yulduzcha ichiga ol: **ibora**. Butun gapni emas, faqat asosiy iborani (2–8 soʻz) ajrat; jami 3–8 ta joy.
+
+Javob tuzilishi (** dan boshqa Markdown belgilari, sarlavha va boʻlim nomlarisiz):
+1-xatboshi — 1–2 gap. "${label}" soʻzi bilan boshlansin. Materialda aynan nima koʻrsatilgani yoki eʼlon qilingani: kim (maqomi va ismi bilan), qayerda, nima boʻlgan, kimlar tomonidan — aniq faktlar.
+2-xatboshi — 1–2 gap. "Material muallifi …" deb boshlanib, muallif kimni yoki nimani (ayniqsa Prezident, amaldorlar va davlat idoralarini), qanday asosda tanqid qilayotgani va qanday talab qoʻygani. Muallifning eng keskin baholari va iboralarini «…» ichida aynan keltir. Muallifning talab va chaqiriqlari (masalan, Prezidentga isteʼfo talabi, kimnidir ozod qilish talabi, ijtimoiy tarmoqlarda aksiya yoki izoh yozishga chaqiriq) shu xatboshida ALBATTA aynan iboralari bilan koʻrsatilsin.
+Agar bu ikki xatboshida aytilmagan, alohida muhim kamchiliklar qolgan boʻlsa, boʻsh qatordan keyin "${w.also}" qatori va 2–5 ta qisqa band ("• " bilan, "-gani", "-ganligi", "-ayotgani" shaklida, oxirida ";", oxirgisida belgi yoʻq) qoʻsh. Qoʻshimcha narsa boʻlmasa, roʻyxatni umuman yozma.
 
 QATʼIY QOIDALAR:
-- Faqat shu matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va holatlarni oʻzingdan toʻqima, umumiy gaplar bilan toʻldirma.
-- Pastdagi namunadagi soʻzlarni, ismlarni va bandlarni HECH QACHON koʻchirma — u faqat shaklni koʻrsatadi.
-- Gaplar grammatik jihatdan toʻgʻri va tushunarli boʻlsin; har bir gapni oʻqigan odam kim, qayerda, nima qilganini darhol tushunsin.
+- Shaxslarni ismining bosh harfi va familiyasi bilan yoz: "А.Мўминов", "О.Бегматов" (lotinda: "A.Moʻminov"). Lavozimi yoki maqomi aytilgan boʻlsa, oldidan yoz: "muassasa xodimi A.Boltayev", "bloger A.Moʻminov".
+- Faqat matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va voqealarni oʻzingdan toʻqima. Ism aniq eshitilmagan boʻlsa, uni yozma.
+- Gaplar aniq, grammatik toʻgʻri va tushunarli boʻlsin. Keraksiz umumiy soʻzlar, takrorlar boʻlmasin. Jami 1000 belgidan oshmasin.
 - Salomlashish, obunaga chaqiriq, layk soʻrash kabi gaplarni eʼtiborsiz qoldir.
 - Matn rus yoki boshqa tilda boʻlsa ham annotatsiya oʻzbekcha (${w.alphabet}) boʻlsin.
 - “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi joy, ism-familiya, lavozim, idora, sana va raqamlardan ham foydalan. Kanal nomi, logotip va reklamani eʼtiborsiz qoldir.
 
-NAMUNA (faqat shakl uchun, mazmunini koʻchirma):
-${label} ${w.place} ${w.example} ${w.by} ${w.hokim} ${w.activity}. …
-
-${w.also}
-• ${w.b1}
-• ${w.b2}
-• ${w.b3}
-${w.closeCrit}
+YAXSHI ANNOTATSIYA NAMUNASI (faqat uslub, tuzilish va aniqlik darajasi uchun; undagi ism, joy va voqealarni HECH QACHON koʻchirma, javobni ${w.alphabet} yozuvida yoz):
+${SAMPLE}
 `;
 }
 

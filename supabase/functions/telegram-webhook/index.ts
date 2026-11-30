@@ -9,7 +9,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { isScript, T, TS } from "./texts.ts";
 import {
   answerCallback,
+  boldHtml,
   CLOUD_MAX_BYTES,
+  stripBold,
   TelegramError,
   validateInitData,
   type WebAppUser,
@@ -1016,8 +1018,14 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     const { model } = sum;
     // Annotatsiya doim o'zbekcha: kirill tanlangan bo'lsa, qochib ketgan lotin so'zlarni o'giramiz.
     const text = script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text;
-    await deliver(chatId, status.message_id, req.message_id, `${TS[script].sumHeader}\n\n${text}`,
-      inlineKeyboard(rateRow("ra", requestId)), "annotatsiya");
+    const full = `${TS[script].sumHeader}\n\n${text}`;
+    if (full.length < MAX_MESSAGE - 200) {
+      // Prezident, amaldorlar va asosiy tanqidiy joylar qalin (bold) bo'lib chiqadi.
+      await editMessage(chatId, status.message_id, boldHtml(full), inlineKeyboard(rateRow("ra", requestId)), "HTML");
+    } else {
+      await deliver(chatId, status.message_id, req.message_id, stripBold(full), inlineKeyboard(rateRow("ra", requestId)),
+        "annotatsiya");
+    }
     await setSum(requestId, "done");
     console.log(`sum ${requestId}: ${text.length} belgi, ${model}`);
   } catch (e) {

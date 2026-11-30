@@ -29,10 +29,11 @@ export async function tg<R = any>(method: string, payload: Record<string, unknow
   return data.result as R;
 }
 
-export function sendMessage(chatId: number, text: string, replyTo?: number) {
+export function sendMessage(chatId: number, text: string, replyTo?: number, parseMode?: "HTML") {
   return tg<{ message_id: number }>("sendMessage", {
     chat_id: chatId,
     text,
+    ...(parseMode ? { parse_mode: parseMode } : {}),
     link_preview_options: { is_disabled: true },
     ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
   });
@@ -47,12 +48,15 @@ export function inlineKeyboard(...rows: InlineButton[][]) {
   return { inline_keyboard: rows };
 }
 
-export async function editMessage(chatId: number, messageId: number, text: string, replyMarkup?: unknown) {
+export async function editMessage(chatId: number, messageId: number, text: string, replyMarkup?: unknown,
+  parseMode?: "HTML") {
+  const pm = parseMode ? { parse_mode: parseMode } : {};
   try {
     await tg("editMessageText", {
       chat_id: chatId,
       message_id: messageId,
       text,
+      ...pm,
       link_preview_options: { is_disabled: true },
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     });
@@ -62,10 +66,22 @@ export async function editMessage(chatId: number, messageId: number, text: strin
     await tg("sendMessage", {
       chat_id: chatId,
       text,
+      ...pm,
       link_preview_options: { is_disabled: true },
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     });
   }
+}
+
+/** Matnni HTML uchun xavfsiz qiladi va **ibora** ni <b>ibora</b> ga aylantiradi. */
+export function boldHtml(text: string): string {
+  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc.replace(/\*\*([^*\n][^*]*?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "");
+}
+
+/** **…** belgilarini olib tashlaydi (oddiy matn/fayl uchun). */
+export function stripBold(text: string): string {
+  return text.replace(/\*\*/g, "");
 }
 
 /** Tugmalarni olib tashlaydi (matnga tegmaydi). */
