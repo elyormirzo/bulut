@@ -62,14 +62,35 @@ export function latinToCyrillic(word: string): string {
  */
 export function toCyrillic(text: string, mode: "mixed" | "all"): string {
   // Havola, e-pochta va domenlarga tegmaymiz.
-  return text.split(URL).map((part, i) => i % 2 ? part : part.replace(LETTER, (w) => {
-    if (!LATIN.test(w)) return w;
-    if (!CYR.test(w)) {
-      if (mode === "mixed") return w;
-      if (/[a-z][A-Z]/.test(w)) return w; // YouTube, iPhone
-    }
-    return latinToCyrillic(w);
-  })).join("");
+  return text.split(URL).map((part, i) => i % 2 ? part : convertPart(part, mode)).join("");
+}
+
+/** Lotin yozuvidagi brend/kompaniya nomi qo'shtirnoq ichida: «City Tower», "Lambo Villa" — o'girilmaydi. */
+const QUOTED = /([«"“][^«»"“”\n]{1,80}[»"”])/;
+
+function isBrandQuote(q: string): boolean {
+  const inner = q.slice(1, -1).trim();
+  if (CYR.test(inner) || !LATIN.test(inner)) return false;
+  // Har bir so'z bosh harf yoki raqam bilan boshlanadi (gap emas, nom).
+  return inner.split(/\s+/).every((w) => /^[^\p{Ll}]/u.test(w));
+}
+
+/** O'zbek lotin imlosida yo'q harf birikmalari: w, ch'siz c, th, ph, ee, oo — demak xorijiy nom (City, Tower, Coca). */
+const FOREIGN = /w|c(?!h)|th|ph|ee|oo/i;
+
+function convertPart(part: string, mode: "mixed" | "all"): string {
+  return part.split(mode === "all" ? QUOTED : /(?!)/).map((seg, j) => {
+    if (j % 2 && isBrandQuote(seg)) return seg;
+    return seg.replace(LETTER, (w) => {
+      if (!LATIN.test(w)) return w;
+      if (!CYR.test(w)) {
+        if (mode === "mixed") return w;
+        if (/[a-z][A-Z]/.test(w)) return w; // YouTube, iPhone
+        if (FOREIGN.test(w)) return w; // City, Tower, Coca-Cola
+      }
+      return latinToCyrillic(w);
+    });
+  }).join("");
 }
 
 const URL = /((?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+\.[\w.]+|@\w+|\b[\w-]+\.(?:uz|com|ru|org|net|io|me)\b\S*)/i;

@@ -159,6 +159,7 @@ QATʼIY QOIDALAR:
 - Faqat matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va voqealarni oʻzingdan toʻqima. Ism aniq eshitilmagan boʻlsa, uni yozma.
 - Gaplar aniq, grammatik toʻgʻri va tushunarli boʻlsin. Keraksiz umumiy soʻzlar, takrorlar boʻlmasin. Jami 1000 belgidan oshmasin.
 - MAVHUM GAPLAR YOZMA. "muammolar koʻtarilgan", "turli masalalar haqida soʻz boradi", "jiddiy noqulaylik", "holatlar tanqid qilingan" kabi umumiy iboralar oʻrniga ANIQ FAKTLARNI yoz: kim (ism-familiya, lavozim, maqom), kimga murojaat qilgan, qayerda (viloyat, tuman, MFY, koʻcha, uy raqami, obyekt nomi), nima qilgan yoki nima boʻlgan, qachon, raqamlar va summalar. Har bir gap kamida bitta aniq fakt yoki shaxsni oʻz ichiga olsin.
+- Kompaniya, firma, brend, obyekt (bino, restoran, toʻyxona, savdo markazi), kanal va boshqa nomlarni ASLIDAGIDEK, oʻz yozuvida (lotin nom lotinda, masalan «City Tower», «Lambo Villa») «…» ichida yoz; ularni kirillga oʻgirma va tarjima qilma. Nomning aslini ekrandagi yozuvlardan ol; matnda faqat kirillda boʻlsa, matndagidek yoz.
 - Salomlashish, obunaga chaqiriq, layk soʻrash kabi gaplarni eʼtiborsiz qoldir.
 - Matn rus yoki boshqa tilda boʻlsa ham annotatsiya oʻzbekcha (${w.alphabet}) boʻlsin.
 - “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi joy, ism-familiya, lavozim, idora, sana va raqamlardan ham foydalan. Kanal nomi, logotip va reklamani eʼtiborsiz qoldir.
