@@ -35,12 +35,14 @@ import {
   diagnoseYoutube,
   diagnoseYoutubeClip,
   NO_SPEECH,
+  type Origin,
   readScreenText,
   type Script,
   summarize,
   TimeoutError,
   transcribe,
   uploadToGemini,
+  withOrigin,
 } from "./gemini.ts";
 import { downloadAudio, prepareAudio } from "./worker.ts";
 import { toCyrillic } from "./translit.ts";
@@ -97,7 +99,7 @@ Deno.serve(async (req) => {
     if (sumId) {
       const { data: ok } = await db.rpc("check_cron_key", { p_key: req.headers.get("x-cron-key") ?? "" });
       if (!ok) return new Response("forbidden", { status: 401 });
-      const { data: r } = await db.from("requests").select("transcript, media_type, mime_type, screen_text")
+      const { data: r } = await db.from("requests").select("id, transcript, media_type, mime_type, screen_text, origin, source_url")
         .eq("id", sumId).maybeSingle();
       if (!r?.transcript) return json({ error: "topilmadi" });
       const isVideo = r.media_type === "video" || r.media_type === "video_note" || r.media_type === "youtube" ||
@@ -106,7 +108,9 @@ Deno.serve(async (req) => {
       const t0 = Date.now();
       try {
         const out = await summarize(r.transcript, Date.now() + 100_000, isVideo ? "video" : "audio", script, r.screen_text ?? "");
-        return json({ ms: Date.now() - t0, model: out.model, text: script === "cyrl" ? toCyrillic(out.text, "all") : out.text });
+        const text = withOrigin(script === "cyrl" ? toCyrillic(out.text, "all") : out.text, isVideo ? "video" : "audio", script,
+          await originFor(r));
+        return json({ ms: Date.now() - t0, model: out.model, text });
       } catch (e) {
         return json({ ms: Date.now() - t0, error: String(e).slice(0, 400) });
       }
@@ -287,6 +291,8 @@ async function handleMessage(updateId: number, msg: Msg) {
     return; // duplicate — Telegram qayta yuborgan update
   }
   const requestId: number = start.id;
+  const origin = forwardOrigin(msg);
+  if (origin) await db.from("requests").update({ origin }).eq("id", requestId).then(() => {}, (e) => console.warn("origin", e));
   const script: Script = isScript(start.script) ? start.script : "cyrl";
 
   const deadline = Date.now() + GEMINI_BUDGET_MS;
@@ -653,6 +659,35 @@ function statsText(s: any): string {
     `🏆 Kim necha marta (tayyor matn):\n${rows.join("\n") || "—"}`;
 }
 
+/** Forward qilingan xabar qaysi kanal yoki guruhdan kelgani (va asl joylangan vaqti). */
+function forwardOrigin(msg: Msg): Origin | null {
+  const o = msg.forward_origin;
+  const chat = o?.type === "channel" ? o.chat : o?.type === "chat" ? o.sender_chat : msg.forward_from_chat;
+  const date = o?.date ?? msg.forward_date;
+  if (!chat?.title || !date) return null;
+  return { via: "telegram", chat: chat.type === "channel" ? "channel" : "group", title: String(chat.title).slice(0, 200), date };
+}
+
+/** Saqlangan manba; YouTube bo'lsa kanal nomini bir marta oEmbed orqali olamiz. */
+// deno-lint-ignore no-explicit-any
+async function originFor(req: any): Promise<Origin | null> {
+  if (req.origin) return req.origin as Origin;
+  if (!req.source_url) return null;
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(req.source_url)}`,
+      { signal: AbortSignal.timeout(5_000) });
+    if (!r.ok) { await r.body?.cancel(); return null; }
+    const name = String((await r.json()).author_name ?? "").trim();
+    if (!name) return null;
+    const origin: Origin = { via: "youtube", title: name.slice(0, 200) };
+    await db.from("requests").update({ origin }).eq("id", req.id);
+    return origin;
+  } catch (e) {
+    console.warn(`origin ${req.id}:`, String(e).slice(0, 200));
+    return null;
+  }
+}
+
 /** Matn yoki izohdan YouTube havolasini topadi va standart ko'rinishga keltiradi. */
 function youtubeUrl(text: string | undefined): string | null {
   if (!text) return null;
@@ -996,7 +1031,7 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     .eq("status", "done")
     .not("transcript", "is", null)
     .or(`sum_status.is.null,sum_status.eq.failed,and(sum_status.eq.processing,sum_at.lt.${staleIso()})`)
-    .select("id, transcript, message_id, media_type, mime_type, file_id, source_url, duration_sec, screen_text")
+    .select("id, transcript, message_id, media_type, mime_type, file_id, source_url, duration_sec, screen_text, origin")
     .maybeSingle();
   if (error) throw error;
   if (!req) {
@@ -1017,7 +1052,9 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
     const sum = await summarize(req.transcript, deadline, isVideo ? "video" : "audio", script, screen);
     const { model } = sum;
     // Annotatsiya doim o'zbekcha: kirill tanlangan bo'lsa, qochib ketgan lotin so'zlarni o'giramiz.
-    const text = script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text;
+    // Boshiga manba: "Telegram мессенжеридаги "X" номли каналда (соат 21:58да) жойлаштирилган видеоматериалда …"
+    const text = withOrigin(script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text, isVideo ? "video" : "audio", script,
+      await originFor(req));
     const full = `${TS[script].sumHeader}\n\n${text}`;
     if (full.length < MAX_MESSAGE - 200) {
       // Prezident, amaldorlar va asosiy tanqidiy joylar qalin (bold) bo'lib chiqadi.

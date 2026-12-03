@@ -158,6 +158,7 @@ QATʼIY QOIDALAR:
 - Shaxslarni ismining bosh harfi va familiyasi bilan yoz: "А.Мўминов", "О.Бегматов" (lotinda: "A.Moʻminov"). Lavozimi yoki maqomi aytilgan boʻlsa, oldidan yoz: "muassasa xodimi A.Boltayev", "bloger A.Moʻminov".
 - Faqat matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va voqealarni oʻzingdan toʻqima. Ism aniq eshitilmagan boʻlsa, uni yozma.
 - Gaplar aniq, grammatik toʻgʻri va tushunarli boʻlsin. Keraksiz umumiy soʻzlar, takrorlar boʻlmasin. Jami 1000 belgidan oshmasin.
+- MAVHUM GAPLAR YOZMA. "muammolar koʻtarilgan", "turli masalalar haqida soʻz boradi", "jiddiy noqulaylik", "holatlar tanqid qilingan" kabi umumiy iboralar oʻrniga ANIQ FAKTLARNI yoz: kim (ism-familiya, lavozim, maqom), kimga murojaat qilgan, qayerda (viloyat, tuman, MFY, koʻcha, uy raqami, obyekt nomi), nima qilgan yoki nima boʻlgan, qachon, raqamlar va summalar. Har bir gap kamida bitta aniq fakt yoki shaxsni oʻz ichiga olsin.
 - Salomlashish, obunaga chaqiriq, layk soʻrash kabi gaplarni eʼtiborsiz qoldir.
 - Matn rus yoki boshqa tilda boʻlsa ham annotatsiya oʻzbekcha (${w.alphabet}) boʻlsin.
 - “Ekrandagi yozuvlar” berilgan boʻlsa, ulardagi joy, ism-familiya, lavozim, idora, sana va raqamlardan ham foydalan. Kanal nomi, logotip va reklamani eʼtiborsiz qoldir.
@@ -514,4 +515,43 @@ async function uploadFile(bytes: Uint8Array, mimeType: string): Promise<{ name: 
   }
   if (file.state && file.state !== "ACTIVE") throw new Error(`Gemini file state: ${file.state}`);
   return { name: file.name, uri: file.uri };
+}
+
+/** Material qayerdan kelgani: forward qilingan Telegram kanal/guruh yoki YouTube kanali. */
+export type Origin =
+  | { via: "telegram"; chat: "channel" | "group"; title: string; date: number }
+  | { via: "youtube"; title: string };
+
+function tashkentTime(unix: number): string {
+  return new Date(unix * 1000).toLocaleTimeString("ru-RU", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Annotatsiya boshini aniqlashtiradi: "Видеоматериалда …" →
+ * "Telegram мессенжеридаги "X" номли каналда (соат 21:58да) жойлаштирилган видеоматериалда …".
+ * Model yozgan matn transliteratsiyadan o'tgandan keyin chaqiriladi (kanal nomi o'zgarmasin).
+ */
+export function withOrigin(text: string, kind: "video" | "audio", script: Script, origin?: Origin | null): string {
+  if (!origin?.title) return text;
+  const w = W[script];
+  const label = kind === "video" ? w.video : w.audio;
+  const at = text.search(/\S/);
+  const body = text.slice(Math.max(at, 0));
+  const bold = body.startsWith(`**${label}`);
+  if (!body.startsWith(label) && !bold) return text;
+  const lower = label.charAt(0).toLocaleLowerCase("uz") + label.slice(1);
+  const title = origin.title.replace(/["«»]/g, "").trim();
+  let pre: string;
+  if (origin.via === "youtube") {
+    pre = script === "cyrl"
+      ? `YouTube видеохостингидаги "${title}" номли каналда жойлаштирилган ${lower}`
+      : `YouTube videohostingidagi "${title}" nomli kanalda joylashtirilgan ${lower}`;
+  } else {
+    const t = tashkentTime(origin.date);
+    const where = origin.chat === "channel" ? (script === "cyrl" ? "каналда" : "kanalda") : (script === "cyrl" ? "гуруҳда" : "guruhda");
+    pre = script === "cyrl"
+      ? `Telegram мессенжеридаги "${title}" номли ${where} (соат ${t}да) жойлаштирилган ${lower}`
+      : `Telegram messenjeridagi "${title}" nomli ${where} (soat ${t} da) joylashtirilgan ${lower}`;
+  }
+  return bold ? `**${pre}${body.slice(label.length + 2)}` : `${pre}${body.slice(label.length)}`;
 }
