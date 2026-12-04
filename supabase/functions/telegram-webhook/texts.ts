@@ -3,14 +3,23 @@
 
 import type { Script } from "./gemini.ts";
 
-export const TS: Record<Script, { srtButton: string; sumButton: string; sumHeader: string; sumProcessing: string }> = {
+export const TS: Record<Script, {
+  srtButton: string; sumButton: string; sumHeader: string; sumProcessing: string; photoText: string; captionText: string;
+  photoDesc: string;
+}> = {
   cyrl: {
+    photoText: `🖼 Расмдаги матн:`,
+    captionText: `✍️ Пост матни:`,
+    photoDesc: `🖼 Расм тавсифи:`,
     srtButton: `🎬 .srt субтитр`,
     sumButton: `📝 Аннотация`,
     sumHeader: `📝 Аннотация`,
     sumProcessing: `⏳ Аннотация тайёрланмоқда…`,
   },
   latn: {
+    photoText: `🖼 Rasmdagi matn:`,
+    captionText: `✍️ Post matni:`,
+    photoDesc: `🖼 Rasm tavsifi:`,
     srtButton: `🎬 .srt subtitr`,
     sumButton: `📝 Annotatsiya`,
     sumHeader: `📝 Annotatsiya`,
@@ -35,7 +44,8 @@ export const T = {
     `⭕ video-doira\n` +
     `🎵 audio fayl (mp3, m4a, ogg, wav…)\n` +
     `🎬 video fayl\n` +
-    `🔗 YouTube havolasi\n\n` +
+    `🔗 YouTube havolasi\n` +
+    `🖼 rasm yoki rasmli post (rasmdagi yozuvni o'qiyman)\n\n` +
     `Men esa uni matn qilib qaytaraman.\n\n` +
     `Cheklovlar: fayl ${sizeText(maxMb)} gacha (kattasi uchun — /katta), kuniga ${limit} ta so'rov.\n` +
     `Yordam: /help`,
@@ -61,6 +71,8 @@ export const T = {
 
   processing: `⏳ Matnga aylantirilmoqda…`,
   processingYt: `⏳ YouTube videosi matnga aylantirilmoqda…`,
+  processingPhoto: `⏳ Rasmdagi yozuv o'qilmoqda…`,
+  noText: `🤔 Rasmda o'qiladigan yozuv topilmadi va post matni yo'q.`,
   longStart: (parts: number | null) =>
     `⏳ Uzun yozuv — qismlarga bo'lib matnga aylantirilmoqda` + (parts ? ` (${parts} qism)` : ``) + `.\n` +
     `Har bir qism tayyor bo'lganda shu yerda ko'rsataman. Bir oz vaqt oladi.`,
@@ -115,7 +127,7 @@ export const T = {
     `(Bu so'rov limitingizdan yechilmadi.)`,
 
   unsupported:
-    `Men ovozli xabar, video-doira, audio, video fayllarni va YouTube havolalarini matnga aylantiraman. ` +
+    `Men ovozli xabar, video-doira, audio, video, rasm (rasmli post) va YouTube havolalarini matnga aylantiraman. ` +
     `Shulardan birini yuboring. Yordam: /help`,
 
   longAsFile: `📄 Matn uzun bo'lgani uchun fayl qilib yubordim.`,

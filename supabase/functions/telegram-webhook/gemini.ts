@@ -103,7 +103,7 @@ const SEGMENTS_SCHEMA = {
 /** Annotatsiya shabloni so'zlari — tanlangan yozuvda (model formatni aynan shunday takrorlashi uchun). */
 const W = {
   cyrl: {
-    video: "Видеоматериалда", audio: "Аудиоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
+    video: "Видеоматериалда", audio: "Аудиоматериалда", photo: "Фотоматериалда", by: "томонидан", activity: "фаолияти танқид қилинган",
     author: "муаллиф: роли Исм Фамилия", target: "Исм Фамилия (лавозими)",
     also: "Шунингдек, материалда:", closeCrit: "каби ҳолатлар танқид остига олинган.",
     closeNeutral: "каби масалаларга эътибор қаратилган.", about: "ҳақида сўз боради",
@@ -113,7 +113,7 @@ const W = {
     alphabet: "KIRILL",
   },
   latn: {
-    video: "Videomaterialda", audio: "Audiomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
+    video: "Videomaterialda", audio: "Audiomaterialda", photo: "Fotomaterialda", by: "tomonidan", activity: "faoliyati tanqid qilingan",
     author: "muallif: roli Ism Familiya", target: "Ism Familiya (lavozimi)",
     also: "Shuningdek, materialda:", closeCrit: "kabi holatlar tanqid ostiga olingan.",
     closeNeutral: "kabi masalalarga eʼtibor qaratilgan.", about: "haqida soʻz boradi",
@@ -132,10 +132,21 @@ const SAMPLE = `Видеоматериалда жазони ижро этиш м
  * Annotatsiya ko'rsatmasi: 1-xatboshi — materialda nima ko'rsatilgan (kim, qayerda, nima bo'lgan);
  * 2-xatboshi — muallif kimni va nimani tanqid qilyapti; ixtiyoriy "Shuningdek, materialda:" ro'yxati.
  */
-function summaryPrompt(kind: "video" | "audio", script: Script): string {
+/** Material turi: annotatsiya "Видеоматериалда / Аудиоматериалда / Фотоматериалда" bilan boshlanadi. */
+export type Kind = "video" | "audio" | "photo";
+
+function kindLabel(kind: Kind, script: Script): string {
   const w = W[script];
-  const label = kind === "video" ? w.video : w.audio;
-  return `Quyida ${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni berilgan. Uning annotatsiyasini oʻzbek tilida, faqat ${w.alphabet} yozuvida, rasmiy-axborot uslubida yoz.
+  return kind === "video" ? w.video : kind === "photo" ? w.photo : w.audio;
+}
+
+function summaryPrompt(kind: Kind, script: Script): string {
+  const w = W[script];
+  const label = kindLabel(kind, script);
+  const what = kind === "photo"
+    ? "fotomaterial (rasmli post)dagi yozuvlar, rasm tavsifi va post matni"
+    : `${kind === "video" ? "videomaterial" : "audiomaterial"}ning toʻliq matni`;
+  return `Quyida ${what} berilgan. Uning annotatsiyasini oʻzbek tilida, faqat ${w.alphabet} yozuvida, rasmiy-axborot uslubida yoz.
 
 ENG ASOSIY URGʻU (har doim): materialda quyidagilarga nisbatan aytilgan har qanday gap, baho, ayblov yoki talab annotatsiyada ALBATTA va birinchi navbatda koʻrsatilsin:
 Prezident; Prezident oila aʼzolari; Prezident Administratsiyasi; hukumat, vazirlar va boshqa amaldorlar; hokimlar va boshqa davlat xizmatchilari; davlat idoralari va tashkilotlari (IIV, prokuratura, sud, DXX, koloniya maʼmuriyati va h.k.); blogerlar, jurnalistlar, huquq himoyachilari, muxolifatchilar va siyosatchilar.
@@ -268,7 +279,7 @@ export async function transcribe(
 export function summarize(
   transcript: string,
   deadline: number,
-  kind: "video" | "audio",
+  kind: Kind,
   script: Script = "cyrl",
   screenText = "",
 ): Promise<Transcript> {
@@ -533,10 +544,9 @@ function tashkentTime(unix: number): string {
  * "Telegram мессенжеридаги "X" номли каналда (соат 21:58да) жойлаштирилган видеоматериалда …".
  * Model yozgan matn transliteratsiyadan o'tgandan keyin chaqiriladi (kanal nomi o'zgarmasin).
  */
-export function withOrigin(text: string, kind: "video" | "audio", script: Script, origin?: Origin | null): string {
+export function withOrigin(text: string, kind: Kind, script: Script, origin?: Origin | null): string {
   if (!origin?.title) return text;
-  const w = W[script];
-  const label = kind === "video" ? w.video : w.audio;
+  const label = kindLabel(kind, script);
   const at = text.search(/\S/);
   const body = text.slice(Math.max(at, 0));
   const bold = body.startsWith(`**${label}`);
@@ -556,4 +566,24 @@ export function withOrigin(text: string, kind: "video" | "audio", script: Script
       : `Telegram messenjeridagi "${title}" nomli ${where} (soat ${t} da) joylashtirilgan ${lower}`;
   }
   return bold ? `**${pre}${body.slice(label.length + 2)}` : `${pre}${body.slice(label.length)}`;
+}
+
+/** Rasmdagi yozuvlarni o'qish ko'rsatmasi (yozuv bo'lmasa — qisqa tavsif). */
+function imagePrompt(script: Script): string {
+  const alphabet = W[script].alphabet;
+  return `Bu rasmda (skrinshot, hujjat, eʼlon, plakat, post) KOʻRINADIGAN BARCHA YOZUVLARNI aynan koʻchir: sarlavhalar, asosiy matn, izohlar, ism-familiya va lavozimlar, manzillar, sanalar, raqamlar, muhr va imzo yonidagi yozuvlar.
+Qoidalar:
+- Yozuvni asl tilida va asl alifbosida, oʻzgartirmasdan va tarjima qilmasdan yoz. Xatboshi va roʻyxatlarni saqla.
+- Telefon holat paneli (soat, batareya), ijtimoiy tarmoq tugmalari, layk/koʻrishlar soni, logotip va reklama kabi bezaklarni yozma.
+- Oʻqib boʻlmaydigan joyni (oʻqilmadi) deb belgilab qoʻy. Hech narsani toʻqima.
+- Rasmda oʻqiladigan yozuv boʻlmasa yoki juda oz boʻlsa, oxirida "${IMAGE_DESC}" bilan boshlanadigan alohida qatorda rasmda nima tasvirlangani (odamlar, joy, obyekt, holat) haqida oʻzbek tilida, ${alphabet} yozuvida 1–3 gap yoz.
+- Izoh, sarlavha yoki Markdown belgilari qoʻshma.`;
+}
+
+export const IMAGE_DESC = "[Rasm tavsifi]";
+
+/** Rasmdagi matnni o'qiydi (OCR); yozuv bo'lmasa tavsif qaytaradi. */
+export function readImage(bytes: Uint8Array, mimeType: string, deadline: number, script: Script): Promise<Transcript> {
+  return runModels([{ inlineData: { mimeType, data: encodeBase64(bytes) } }, { text: imagePrompt(script) }], false, deadline,
+    { mediaResolution: "MEDIA_RESOLUTION_HIGH", maxOutputTokens: 8192 }, MODELS, 60_000);
 }

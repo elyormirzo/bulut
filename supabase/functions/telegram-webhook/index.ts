@@ -35,7 +35,10 @@ import {
   diagnoseYoutube,
   diagnoseYoutubeClip,
   NO_SPEECH,
+  IMAGE_DESC,
+  type Kind,
   type Origin,
+  readImage,
   readScreenText,
   type Script,
   summarize,
@@ -75,7 +78,7 @@ type Msg = any;
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 interface Media {
-  kind: "voice" | "video_note" | "audio" | "video" | "document" | "youtube";
+  kind: "voice" | "video_note" | "audio" | "video" | "document" | "youtube" | "photo";
   fileId: string;
   url?: string; // YouTube havolasi (fayl o'rniga)
   fileSize?: number;
@@ -102,14 +105,12 @@ Deno.serve(async (req) => {
       const { data: r } = await db.from("requests").select("id, transcript, media_type, mime_type, screen_text, origin, source_url")
         .eq("id", sumId).maybeSingle();
       if (!r?.transcript) return json({ error: "topilmadi" });
-      const isVideo = r.media_type === "video" || r.media_type === "video_note" || r.media_type === "youtube" ||
-        (r.mime_type ?? "").startsWith("video/");
+      const kind = kindOf(r);
       const script: Script = url.searchParams.get("s") === "latn" ? "latn" : "cyrl";
       const t0 = Date.now();
       try {
-        const out = await summarize(r.transcript, Date.now() + 100_000, isVideo ? "video" : "audio", script, r.screen_text ?? "");
-        const text = withOrigin(script === "cyrl" ? toCyrillic(out.text, "all") : out.text, isVideo ? "video" : "audio", script,
-          await originFor(r));
+        const out = await summarize(r.transcript, Date.now() + 100_000, kind, script, r.screen_text ?? "");
+        const text = withOrigin(script === "cyrl" ? toCyrillic(out.text, "all") : out.text, kind, script, await originFor(r));
         return json({ ms: Date.now() - t0, model: out.model, text });
       } catch (e) {
         return json({ ms: Date.now() - t0, error: String(e).slice(0, 400) });
@@ -262,7 +263,7 @@ async function handleMessage(updateId: number, msg: Msg) {
   if (media.fileSize && media.fileSize > MAX_DOWNLOAD_BYTES) {
     const mb = (media.fileSize / 1024 / 1024).toFixed(1);
     // O'z serverimiz yo'q bo'lsa — Mini App orqali (telefon ovozni ajratib yuboradi).
-    if (!WORKER_URL_SET) {
+    if (!WORKER_URL_SET && media.kind !== "photo") {
       return void await tg("sendMessage", {
         chat_id: chatId, text: T.tooBigWebApp(mb), reply_markup: webAppKeyboard(),
         reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
@@ -296,8 +297,12 @@ async function handleMessage(updateId: number, msg: Msg) {
   const script: Script = isScript(start.script) ? start.script : "cyrl";
 
   const deadline = Date.now() + GEMINI_BUDGET_MS;
-  const status = await sendMessage(chatId, media.url ? T.processingYt : T.processing, msg.message_id);
+  const status = await sendMessage(chatId,
+    media.url ? T.processingYt : media.kind === "photo" ? T.processingPhoto : T.processing, msg.message_id);
   tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+
+  // Rasm yoki rasmli post: rasmdagi yozuv + post matni.
+  if (media.kind === "photo") return await handlePhoto(requestId, chatId, status.message_id, msg, media, script);
 
   // Uzun yozuv (yoki YouTube) — bo'laklab, navbat bilan.
   if (media.url || (media.duration ?? 0) > LONG_SEC || (media.fileSize ?? 0) > CLOUD_MAX_BYTES) {
@@ -352,6 +357,56 @@ async function handleMessage(updateId: number, msg: Msg) {
     await editMessage(chatId, status.message_id, text).catch(() => {});
     await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
   }
+}
+
+/** Rasm: yozuvlarni o'qiydi (yozuv bo'lmasa tavsif), post matnini qo'shadi; annotatsiya tugmasi bilan yuboradi. */
+async function handlePhoto(requestId: number, chatId: number, statusId: number, msg: Msg, media: Media, script: Script) {
+  try {
+    const bytes = await downloadFile(media.fileId);
+    const r = await readImage(bytes, media.mimeType, Date.now() + GEMINI_BUDGET_MS, script);
+    let img = r.text.trim();
+    let desc = "";
+    const at = img.indexOf(IMAGE_DESC);
+    if (at >= 0) {
+      desc = img.slice(at + IMAGE_DESC.length).replace(/^[\s:\-—]+/, "").trim();
+      img = img.slice(0, at).trim();
+    }
+    if (script === "cyrl" && desc) desc = toCyrillic(desc, "all");
+    const caption = String(msg.caption ?? "").trim();
+    if (!img && !desc && !caption) {
+      await editMessage(chatId, statusId, T.noText);
+      return await finish(requestId, "no_speech", { model: r.model });
+    }
+    // Annotatsiya uchun saqlanadigan matn (model uchun belgilar bilan).
+    const transcript = [
+      img && `Rasmdagi yozuvlar:\n${img}`,
+      desc && `Rasm tavsifi:\n${desc}`,
+      caption && `Post matni:\n${caption}`,
+    ].filter(Boolean).join("\n\n");
+    await finish(requestId, "done", {
+      model: r.model, text_length: transcript.length, file_id: media.fileId, transcript, screen_text: "",
+    });
+    const shown = [
+      img && `${TS[script].photoText}\n${img}`,
+      desc && `${TS[script].photoDesc}\n${desc}`,
+      caption && `${TS[script].captionText}\n${caption}`,
+    ].filter(Boolean).join("\n\n");
+    await deliver(chatId, statusId, msg.message_id, shown, resultKeyboard(requestId, false, script));
+  } catch (e) {
+    console.error(`photo ${requestId}`, e);
+    const busy = e instanceof BusyError;
+    await editMessage(chatId, statusId, busy ? T.busy : T.failed).catch(() => {});
+    await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
+  }
+}
+
+/** So'rov turidan annotatsiya turi. */
+// deno-lint-ignore no-explicit-any
+function kindOf(r: any): Kind {
+  if (r.media_type === "photo") return "photo";
+  const v = r.media_type === "video" || r.media_type === "video_note" || r.media_type === "youtube" ||
+    (r.mime_type ?? "").startsWith("video/");
+  return v ? "video" : "audio";
 }
 
 // ───────────────────────── Mini App: katta fayl (telefon ovozni ajratib yuklaydi) ─────────────────────────
@@ -631,7 +686,7 @@ async function sendBroadcastOne(b: any, chatId: number, retry = true): Promise<"
 // deno-lint-ignore no-explicit-any
 function statsText(s: any): string {
   const types: Record<string, string> = {
-    voice: "ovozli", video_note: "doira", audio: "audio", video: "video", document: "fayl", youtube: "YouTube",
+    voice: "ovozli", video_note: "doira", audio: "audio", video: "video", document: "fayl", youtube: "YouTube", photo: "rasm",
   };
   const byType = Object.entries(s.by_type ?? {}).map(([k, v]) => `${types[k] ?? k} ${v}`).join(", ") || "—";
   const fmt = (iso: string | null) => iso
@@ -1045,16 +1100,14 @@ async function handleSummary(cb: any, chatId: number, requestId: number) {
   const script = await userScript(cb.from.id);
   const status = await sendMessage(chatId, TS[script].sumProcessing, req.message_id ?? undefined);
   try {
-    const isVideo = req.media_type === "video" || req.media_type === "video_note" ||
-      (req.mime_type ?? "").startsWith("video/");
+    const kind = kindOf(req);
     const deadline = Date.now() + GEMINI_BUDGET_MS;
-    const screen = isVideo ? await screenTextFor(req, deadline) : "";
-    const sum = await summarize(req.transcript, deadline, isVideo ? "video" : "audio", script, screen);
+    const screen = kind === "video" ? await screenTextFor(req, deadline) : "";
+    const sum = await summarize(req.transcript, deadline, kind, script, screen);
     const { model } = sum;
     // Annotatsiya doim o'zbekcha: kirill tanlangan bo'lsa, qochib ketgan lotin so'zlarni o'giramiz.
     // Boshiga manba: "Telegram мессенжеридаги "X" номли каналда (соат 21:58да) жойлаштирилган видеоматериалда …"
-    const text = withOrigin(script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text, isVideo ? "video" : "audio", script,
-      await originFor(req));
+    const text = withOrigin(script === "cyrl" ? toCyrillic(sum.text, "all") : sum.text, kind, script, await originFor(req));
     const full = `${TS[script].sumHeader}\n\n${text}`;
     if (full.length < MAX_MESSAGE - 200) {
       // Prezident, amaldorlar va asosiy tanqidiy joylar qalin (bold) bo'lib chiqadi.
@@ -1180,9 +1233,16 @@ function extractMedia(msg: Msg): Media | null {
   }
   const yt = youtubeUrl(msg.text ?? msg.caption);
   if (yt) return { kind: "youtube", fileId: "", url: yt, mimeType: "video/*", isVideo: true };
+  if (Array.isArray(msg.photo) && msg.photo.length) {
+    const p = msg.photo[msg.photo.length - 1]; // eng katta o'lcham
+    return { kind: "photo", fileId: p.file_id, fileSize: p.file_size, mimeType: "image/jpeg", isVideo: false };
+  }
   const doc = msg.document;
   if (doc) {
     const mime = normalizeMime(doc.mime_type ?? mimeFromName(doc.file_name ?? ""));
+    if (/^image\/(jpeg|png|webp|heic|heif)$/.test(mime)) {
+      return { kind: "photo", fileId: doc.file_id, fileSize: doc.file_size, mimeType: mime, isVideo: false };
+    }
     if (mime.startsWith("audio/") || mime.startsWith("video/")) {
       return { kind: "document", fileId: doc.file_id, fileSize: doc.file_size, mimeType: mime,
         isVideo: mime.startsWith("video/") };
@@ -1202,6 +1262,7 @@ function normalizeMime(mime: string): string {
     "audio/opus": "audio/ogg",
     "audio/x-flac": "audio/flac",
     "video/quicktime": "video/mov",
+    "image/jpg": "image/jpeg",
   };
   return map[m] ?? m;
 }
@@ -1211,6 +1272,7 @@ function mimeFromName(name: string): string {
   const map: Record<string, string> = {
     mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg",
     wav: "audio/wav", flac: "audio/flac", aac: "audio/aac", amr: "audio/amr",
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic",
     mp4: "video/mp4", mov: "video/mov", webm: "video/webm", mkv: "video/x-matroska", avi: "video/avi", "3gp": "video/3gpp",
   };
   return map[ext] ?? "application/octet-stream";
