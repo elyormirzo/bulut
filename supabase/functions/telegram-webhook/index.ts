@@ -38,7 +38,7 @@ import {
   IMAGE_DESC,
   type Kind,
   type Origin,
-  readImage,
+  readImages,
   readScreenText,
   type Script,
   summarize,
@@ -275,6 +275,9 @@ async function handleMessage(updateId: number, msg: Msg) {
     return void await sendMessage(chatId, T.tooLong(Math.round(MAX_DURATION_SEC / 60)), msg.message_id);
   }
 
+  // Albom (bir postdagi bir nechta rasm): barchasi bitta so'rov bo'lib ishlanadi.
+  if (media.kind === "photo" && msg.media_group_id) return await handleAlbumPart(updateId, msg, media);
+
   const { data: start, error } = await db.rpc("start_request", {
     p_update_id: updateId,
     p_user: msg.from,
@@ -302,7 +305,10 @@ async function handleMessage(updateId: number, msg: Msg) {
   tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
 
   // Rasm yoki rasmli post: rasmdagi yozuv + post matni.
-  if (media.kind === "photo") return await handlePhoto(requestId, chatId, status.message_id, msg, media, script);
+  if (media.kind === "photo") {
+    return await handlePhoto(requestId, chatId, status.message_id, msg.message_id,
+      [{ fileId: media.fileId, mimeType: media.mimeType }], String(msg.caption ?? ""), script);
+  }
 
   // Uzun yozuv (yoki YouTube) — bo'laklab, navbat bilan.
   if (media.url || (media.duration ?? 0) > LONG_SEC || (media.fileSize ?? 0) > CLOUD_MAX_BYTES) {
@@ -360,19 +366,27 @@ async function handleMessage(updateId: number, msg: Msg) {
 }
 
 /** Rasm: yozuvlarni o'qiydi (yozuv bo'lmasa tavsif), post matnini qo'shadi; annotatsiya tugmasi bilan yuboradi. */
-async function handlePhoto(requestId: number, chatId: number, statusId: number, msg: Msg, media: Media, script: Script) {
+async function handlePhoto(requestId: number, chatId: number, statusId: number, replyTo: number,
+  images: { fileId: string; mimeType: string }[], captionRaw: string, script: Script) {
   try {
-    const bytes = await downloadFile(media.fileId);
-    const r = await readImage(bytes, media.mimeType, Date.now() + GEMINI_BUDGET_MS, script);
+    const files = [];
+    for (const im of images) files.push({ bytes: await downloadFile(im.fileId), mimeType: im.mimeType });
+    const r = await readImages(files, Date.now() + GEMINI_BUDGET_MS, script);
     let img = r.text.trim();
     let desc = "";
-    const at = img.indexOf(IMAGE_DESC);
-    if (at >= 0) {
-      desc = img.slice(at + IMAGE_DESC.length).replace(/^[\s:\-—]+/, "").trim();
-      img = img.slice(0, at).trim();
+    if (images.length > 1) {
+      // Albom: tavsiflar har bir rasm qismi ichida qoladi.
+      img = img.split(IMAGE_DESC).join(TS[script].photoDesc.replace(/^\S+\s/, "").replace(/:$/, "") + ":");
+      if (script === "cyrl") img = img.replace(/— (\d+)-rasm —/g, "— $1-расм —");
+    } else {
+      const at = img.indexOf(IMAGE_DESC);
+      if (at >= 0) {
+        desc = img.slice(at + IMAGE_DESC.length).replace(/^[\s:\-—]+/, "").trim();
+        img = img.slice(0, at).trim();
+      }
+      if (script === "cyrl" && desc) desc = toCyrillic(desc, "all");
     }
-    if (script === "cyrl" && desc) desc = toCyrillic(desc, "all");
-    const caption = String(msg.caption ?? "").trim();
+    const caption = captionRaw.trim();
     if (!img && !desc && !caption) {
       await editMessage(chatId, statusId, T.noText);
       return await finish(requestId, "no_speech", { model: r.model });
@@ -384,19 +398,63 @@ async function handlePhoto(requestId: number, chatId: number, statusId: number, 
       caption && `Post matni:\n${caption}`,
     ].filter(Boolean).join("\n\n");
     await finish(requestId, "done", {
-      model: r.model, text_length: transcript.length, file_id: media.fileId, transcript, screen_text: "",
+      model: r.model, text_length: transcript.length, file_id: images[0].fileId, transcript, screen_text: "",
     });
     const shown = [
-      img && `${TS[script].photoText}\n${img}`,
+      img && `${images.length > 1 ? TS[script].albumText(images.length) : TS[script].photoText}\n${img}`,
       desc && `${TS[script].photoDesc}\n${desc}`,
       caption && `${TS[script].captionText}\n${caption}`,
     ].filter(Boolean).join("\n\n");
-    await deliver(chatId, statusId, msg.message_id, shown, resultKeyboard(requestId, false, script));
+    await deliver(chatId, statusId, replyTo, shown, resultKeyboard(requestId, false, script));
   } catch (e) {
     console.error(`photo ${requestId}`, e);
     const busy = e instanceof BusyError;
     await editMessage(chatId, statusId, busy ? T.busy : T.failed).catch(() => {});
     await finish(requestId, busy ? "quota" : "failed", { error: String(e).slice(0, 1000) });
+  }
+}
+
+const ALBUM_WAIT_MS = 3_500; // albomning qolgan rasmlari kelib ulgurishi uchun
+
+/**
+ * Albomning bitta rasmi: saqlab qo'yamiz, biroz kutamiz; eng birinchi rasm (kichik message_id) — “yetakchi” —
+ * hammasini yig'ib bitta so'rov qiladi, qolganlari jim chiqib ketadi.
+ */
+async function handleAlbumPart(updateId: number, msg: Msg, media: Media) {
+  const chatId: number = msg.chat.id;
+  const gid = String(msg.media_group_id);
+  const { error: insErr } = await db.from("album_parts").upsert({
+    chat_id: chatId, media_group_id: gid, message_id: msg.message_id, file_id: media.fileId, mime_type: media.mimeType,
+    caption: msg.caption ?? null,
+  }, { onConflict: "chat_id,message_id", ignoreDuplicates: true });
+  if (insErr) throw insErr;
+  await new Promise((r) => setTimeout(r, ALBUM_WAIT_MS));
+  const { data: parts, error } = await db.from("album_parts").select("message_id, file_id, mime_type, caption")
+    .eq("chat_id", chatId).eq("media_group_id", gid).order("message_id").limit(10);
+  if (error) throw error;
+  if (!parts?.length || parts[0].message_id !== msg.message_id) return; // yetakchi emas
+
+  const { data: start, error: sErr } = await db.rpc("start_request", {
+    p_update_id: updateId, p_user: msg.from, p_chat_id: chatId, p_message_id: msg.message_id,
+    p_media_type: "photo", p_mime_type: media.mimeType, p_file_size: null, p_duration: null, p_daily_limit: DAILY_LIMIT,
+  });
+  if (sErr) throw sErr;
+  if (!start.ok) {
+    if (start.reason === "limit") await sendMessage(chatId, T.limitReached(DAILY_LIMIT), msg.message_id);
+    return;
+  }
+  const requestId: number = start.id;
+  const origin = forwardOrigin(msg);
+  if (origin) await db.from("requests").update({ origin }).eq("id", requestId).then(() => {}, (e) => console.warn("origin", e));
+  const script: Script = isScript(start.script) ? start.script : "cyrl";
+  const status = await sendMessage(chatId, T.processingAlbum(parts.length), msg.message_id);
+  tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+  const caption = parts.map((p) => String(p.caption ?? "").trim()).filter(Boolean).join("\n\n");
+  try {
+    await handlePhoto(requestId, chatId, status.message_id, msg.message_id,
+      parts.map((p) => ({ fileId: p.file_id, mimeType: p.mime_type ?? "image/jpeg" })), caption, script);
+  } finally {
+    await db.from("album_parts").delete().eq("chat_id", chatId).eq("media_group_id", gid);
   }
 }
 

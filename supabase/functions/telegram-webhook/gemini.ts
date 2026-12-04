@@ -582,8 +582,23 @@ Qoidalar:
 
 export const IMAGE_DESC = "[Rasm tavsifi]";
 
-/** Rasmdagi matnni o'qiydi (OCR); yozuv bo'lmasa tavsif qaytaradi. */
-export function readImage(bytes: Uint8Array, mimeType: string, deadline: number, script: Script): Promise<Transcript> {
-  return runModels([{ inlineData: { mimeType, data: encodeBase64(bytes) } }, { text: imagePrompt(script) }], false, deadline,
-    { mediaResolution: "MEDIA_RESOLUTION_HIGH", maxOutputTokens: 8192 }, MODELS, 60_000);
+/**
+ * Rasm(lar)dagi matnni o'qiydi (OCR); yozuv bo'lmasa tavsif qaytaradi.
+ * Albom bo'lsa (bir nechta rasm) — bitta so'rovda, har bir rasm "— N-rasm —" qatori bilan.
+ */
+export function readImages(images: { bytes: Uint8Array; mimeType: string }[], deadline: number, script: Script):
+  Promise<Transcript> {
+  const many = images.length > 1;
+  const intro = many
+    ? `Senga bitta postdagi ${images.length} ta rasm (albom) tartib bilan berilgan. Har bir rasmni "${albumMark(1)}", "${albumMark(2)}" kabi alohida qatordan boshlab, tartib bilan koʻchir; rasm tavsifi kerak boʻlsa, oʻsha rasm qismining oxiriga yoz.\n\n`
+    : "";
+  const parts: unknown[] = images.map((im) => ({ inlineData: { mimeType: im.mimeType, data: encodeBase64(im.bytes) } }));
+  parts.push({ text: intro + imagePrompt(script) });
+  return runModels(parts, false, deadline,
+    { mediaResolution: many ? "MEDIA_RESOLUTION_MEDIUM" : "MEDIA_RESOLUTION_HIGH", maxOutputTokens: 16384 }, MODELS,
+    many ? 90_000 : 60_000);
+}
+
+export function albumMark(n: number): string {
+  return `— ${n}-rasm —`;
 }

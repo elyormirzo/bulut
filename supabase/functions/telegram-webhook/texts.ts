@@ -5,12 +5,13 @@ import type { Script } from "./gemini.ts";
 
 export const TS: Record<Script, {
   srtButton: string; sumButton: string; sumHeader: string; sumProcessing: string; photoText: string; captionText: string;
-  photoDesc: string;
+  photoDesc: string; albumText: (n: number) => string;
 }> = {
   cyrl: {
     photoText: `🖼 Расмдаги матн:`,
     captionText: `✍️ Пост матни:`,
     photoDesc: `🖼 Расм тавсифи:`,
+    albumText: (n: number) => `🖼 Расмлардаги матн (${n} та расм):`,
     srtButton: `🎬 .srt субтитр`,
     sumButton: `📝 Аннотация`,
     sumHeader: `📝 Аннотация`,
@@ -20,6 +21,7 @@ export const TS: Record<Script, {
     photoText: `🖼 Rasmdagi matn:`,
     captionText: `✍️ Post matni:`,
     photoDesc: `🖼 Rasm tavsifi:`,
+    albumText: (n: number) => `🖼 Rasmlardagi matn (${n} ta rasm):`,
     srtButton: `🎬 .srt subtitr`,
     sumButton: `📝 Annotatsiya`,
     sumHeader: `📝 Annotatsiya`,
@@ -72,6 +74,7 @@ export const T = {
   processing: `⏳ Matnga aylantirilmoqda…`,
   processingYt: `⏳ YouTube videosi matnga aylantirilmoqda…`,
   processingPhoto: `⏳ Rasmdagi yozuv o'qilmoqda…`,
+  processingAlbum: (n: number) => `⏳ Albom (${n} ta rasm) — yozuvlar o'qilmoqda…`,
   noText: `🤔 Rasmda o'qiladigan yozuv topilmadi va post matni yo'q.`,
   longStart: (parts: number | null) =>
     `⏳ Uzun yozuv — qismlarga bo'lib matnga aylantirilmoqda` + (parts ? ` (${parts} qism)` : ``) + `.\n` +
