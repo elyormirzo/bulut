@@ -264,6 +264,13 @@ async function handleMessage(updateId: number, msg: Msg) {
     const mb = (media.fileSize / 1024 / 1024).toFixed(1);
     // O'z serverimiz yo'q bo'lsa — Mini App orqali (telefon ovozni ajratib yuboradi).
     if (!WORKER_URL_SET && media.kind !== "photo") {
+      // Kanal posti bo'lsa — manbasini eslab qolamiz: /katta orqali yuklanganda annotatsiyaga qo'shiladi.
+      const origin = forwardOrigin(msg);
+      if (origin) {
+        await upsertUser(msg.from);
+        await db.from("users").update({ pending_origin: origin, pending_origin_at: new Date().toISOString() })
+          .eq("telegram_id", msg.from.id).then(() => {}, (e) => console.warn("pending_origin", e));
+      }
       return void await tg("sendMessage", {
         chat_id: chatId, text: T.tooBigWebApp(mb), reply_markup: webAppKeyboard(),
         reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
@@ -529,6 +536,7 @@ async function handleWebApp(action: string, req: Request): Promise<Response> {
         return wj({ ok: true }); // allaqachon boshlangan
       }
       const script: Script = isScript(start.script) ? start.script : "cyrl";
+      await attachPendingOrigin(user.id, start.id).catch((e) => console.warn("attach origin", e));
       EdgeRuntime.waitUntil(startUploadJob(start.id, user, path, kind, duration, script, String(body.name ?? ""))
         .catch((e) => console.error(`upload ${start.id}`, e)));
       return wj({ ok: true });
@@ -563,6 +571,18 @@ async function startUploadJob(requestId: number, user: WebAppUser, path: string,
   } finally {
     await db.storage.from("uploads").remove([path]).catch(() => {});
   }
+}
+
+const PENDING_ORIGIN_MIN = 60;
+
+/** Katta video forward qilinganda eslab qolingan kanal manbasini /katta so'roviga ulaydi (1 soat ichida). */
+async function attachPendingOrigin(telegramId: number, requestId: number) {
+  const { data: u } = await db.from("users").select("pending_origin, pending_origin_at").eq("telegram_id", telegramId)
+    .maybeSingle();
+  if (!u?.pending_origin || !u.pending_origin_at) return;
+  if (Date.now() - new Date(u.pending_origin_at).getTime() > PENDING_ORIGIN_MIN * 60_000) return;
+  await db.from("requests").update({ origin: u.pending_origin }).eq("id", requestId);
+  await db.from("users").update({ pending_origin: null, pending_origin_at: null }).eq("telegram_id", telegramId);
 }
 
 /** Yuklangan-u, ishlanmay qolgan fayllarni tozalash (kunlik hisobot bilan birga). */
