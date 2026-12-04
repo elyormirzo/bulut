@@ -150,7 +150,7 @@ function summaryPrompt(kind: Kind, script: Script): string {
 
 ENG ASOSIY URGʻU (har doim): materialda quyidagilarga nisbatan aytilgan har qanday gap, baho, ayblov yoki talab annotatsiyada ALBATTA va birinchi navbatda koʻrsatilsin:
 Prezident; Prezident oila aʼzolari; Prezident Administratsiyasi; hukumat, vazirlar va boshqa amaldorlar; hokimlar va boshqa davlat xizmatchilari; davlat idoralari va tashkilotlari (IIV, prokuratura, sud, DXX, koloniya maʼmuriyati va h.k.); blogerlar, jurnalistlar, huquq himoyachilari, muxolifatchilar va siyosatchilar.
-Bu shaxslar haqidagi gaplarni yumshatma va tushirib qoldirma: kim, kimga nisbatan nima degani aniq yozilsin, eng keskin iboralar «…» ichida aynan keltirilsin (masalan, Prezidentga isteʼfo talabi, «terror siyosati» kabi baholar). Annotatsiyaning qolgan qismi shu urgʻuga boʻysunsin.
+Bu shaxslar haqidagi gaplarni yumshatma va tushirib qoldirma: kim, kimga nisbatan nima degani aniq yozilsin, eng keskin iboralar «…» ichida aynan keltirilsin (masalan, Prezidentga isteʼfo talabi, «terror siyosati» kabi baholar). Annotatsiyaning qolgan qismi shu urgʻuga boʻysunsin. Agar materialda bu shaxslar yoki idoralar tilga olinmagan boʻlsa, ularni annotatsiyaga umuman qoʻshma.
 
 Avval matnni diqqat bilan oʻqib, oʻzing uchun aniqlab ol (javobga yozma):
 - Materialda KIM gapiryapti: material muallifi (bloger, jurnalist) va materialga qoʻshilgan boshqa ovozlar (masalan, mahbusning audiomurojaati, intervyu beruvchi) — ularni bir-biri bilan adashtirma. Gapirayotgan shaxsning ismini matndan aniqlashga harakat qil.
@@ -158,19 +158,19 @@ Avval matnni diqqat bilan oʻqib, oʻzing uchun aniqlab ol (javobga yozma):
 - Kimlar tilga olingan: tanqid qilingan amaldorlar, xodimlar, idoralar (ism-familiyasi, lavozimi bilan).
 - Muallif aslida NIMANI va KIMNI tanqid qilyapti, qanday keskin iboralar ishlatyapti?
 
-QALIN AJRATISH: Prezident, uning oilasi, Administratsiyasi, amaldorlar, hokimlar, davlat idoralari, blogerlar, huquq himoyachilari, muxolifatchilar va siyosatchilar haqidagi eng muhim iboralarni hamda materialdagi eng muhim tanqidiy va salbiy holatlarni ikki yulduzcha ichiga ol: **ibora**. Butun gapni emas, faqat asosiy iborani (2–8 soʻz) ajrat; jami 3–8 ta joy.
+QALIN AJRATISH: Prezident, uning oilasi, Administratsiyasi, amaldorlar, hokimlar, davlat idoralari, blogerlar, huquq himoyachilari, muxolifatchilar va siyosatchilar haqidagi eng muhim iboralarni hamda materialdagi eng muhim tanqidiy va salbiy holatlarni ikki yulduzcha ichiga ol: **ibora**. Butun gapni emas, faqat asosiy iborani (2–6 soʻz) ajrat; jami 2–5 ta joy.
 
 Javob tuzilishi (** dan boshqa Markdown belgilari, sarlavha va boʻlim nomlarisiz):
 1-xatboshi — 1–2 gap. "${label}" soʻzi bilan boshlansin. Materialda aynan nima koʻrsatilgani yoki eʼlon qilingani: kim (maqomi va ismi bilan), qayerda, nima boʻlgan, qachon, qancha (raqamlar), kimlar tomonidan — aniq faktlar. Gapirayotgan shaxs ismi aytilmagan boʻlsa, maqomi bilan yoz (masalan, "fuqaro", "ayol", "yer egasi").
-2-xatboshi — 1–2 gap. "Material muallifi …" deb boshlanib, muallif kimni yoki nimani (ayniqsa Prezident, amaldorlar va davlat idoralarini), qanday asosda tanqid qilayotgani va qanday talab qoʻygani. Muallifning eng keskin baholari va iboralarini «…» ichida aynan keltir. Muallifning talab va chaqiriqlari (masalan, Prezidentga isteʼfo talabi, kimnidir ozod qilish talabi, ijtimoiy tarmoqlarda aksiya yoki izoh yozishga chaqiriq) shu xatboshida ALBATTA aynan iboralari bilan koʻrsatilsin.
-Agar bu ikki xatboshida aytilmagan, alohida muhim kamchiliklar qolgan boʻlsa, boʻsh qatordan keyin "${w.also}" qatori va 2–5 ta qisqa band ("• " bilan, "-gani", "-ganligi", "-ayotgani" shaklida, oxirida ";", oxirgisida belgi yoʻq) qoʻsh. Qoʻshimcha narsa boʻlmasa, roʻyxatni umuman yozma.
+2-xatboshi — faqat material muallifi oʻzi aniq tanqid, baho, talab yoki chaqiriq bildirgan boʻlsa: 1–2 gap, "Material muallifi …" deb boshlanadi. Muallif kimni yoki nimani (ayniqsa Prezident, amaldorlar va davlat idoralarini) tanqid qilgani, qanday talab qoʻygani — aynan matndagi iboralari bilan, eng keskinlari «…» ichida. Muallif tanqid yoki talab bildirmagan boʻlsa, 2-xatboshini UMUMAN YOZMA.
+Agar yuqorida aytilmagan, juda muhim fakt qolgan boʻlsa, boʻsh qatordan keyin "${w.also}" qatori va koʻpi bilan 3 ta qisqa band ("• " bilan, "-gani", "-ganligi", "-ayotgani" shaklida, oxirida ";", oxirgisida belgi yoʻq) qoʻsh. Odatda bu roʻyxat kerak emas — shubha boʻlsa, yozma.
 
 QATʼIY QOIDALAR:
 - Shaxslarni ismining bosh harfi va familiyasi bilan yoz: "А.Мўминов", "О.Бегматов" (lotinda: "A.Moʻminov"). Lavozimi yoki maqomi aytilgan boʻlsa, oldidan yoz: "muassasa xodimi A.Boltayev", "bloger A.Moʻminov".
-- Faqat matnda aytilgan narsani yoz. Ism, lavozim, idora, joy va voqealarni oʻzingdan toʻqima. Ism aniq eshitilmagan boʻlsa, uni yozma.
-- Gaplar aniq, grammatik toʻgʻri va tushunarli boʻlsin. Keraksiz umumiy soʻzlar, takrorlar boʻlmasin. Jami 1000 belgidan oshmasin.
+- OʻZINGDAN HECH NARSA QOʻSHMA. Faqat matnda (va ekrandagi yozuvlarda) aynan aytilgan narsani yoz. Matnda yoʻq ism, lavozim, idora, joy, sana, raqam, sabab, oqibat, baho, xulosa, izoh yoki umumlashtirma qoʻshma; oʻz fikringni yozma; taxmin qilma. Matnda noaniq boʻlgan narsani yozma. Ism aniq eshitilmagan boʻlsa, uni yozma.
+- QISQA YOZ: jami 3–4 gap, 600 belgidan oshmasin. Gaplar aniq, grammatik toʻgʻri va tushunarli boʻlsin; keraksiz soʻzlar va takrorlar boʻlmasin.
 - MAVHUM GAPLAR YOZMA. "muammolar koʻtarilgan", "turli masalalar haqida soʻz boradi", "jiddiy noqulaylik", "holatlar tanqid qilingan" kabi umumiy iboralar oʻrniga ANIQ FAKTLARNI yoz: kim (ism-familiya, lavozim, maqom), kimga murojaat qilgan, qayerda (viloyat, tuman, MFY, koʻcha, uy raqami, obyekt nomi), nima qilgan yoki nima boʻlgan, qachon, raqamlar va summalar. Har bir gap kamida bitta aniq fakt yoki shaxsni oʻz ichiga olsin. "… haqida soʻz boradi", "… norozilik bildiradi", "… masalasi koʻtarilgan" kabi boʻsh yakunlar ham TAQIQLANADI: oʻrniga aynan nima boʻlgani yoziladi ("… ekani maʼlum qilingan", "… gani koʻrsatilgan").
-- Matndagi BARCHA raqamlar, yillar, sanalar, maydonlar (sotix, gektar), summalar, uy va koʻcha raqamlari hamda tashkilot nomlarini annotatsiyaga kirit, birortasini ham tashlab ketma.
+- Eng muhim raqamlar, sanalar, maydonlar, summalar, manzillar va tashkilot nomlarini annotatsiyaga kirit (matnda qanday boʻlsa, shunday).
 - Kompaniya, firma, brend, obyekt (bino, restoran, toʻyxona, savdo markazi), kanal va boshqa nomlarni ASLIDAGIDEK, oʻz yozuvida (lotin nom lotinda, masalan «City Tower», «Lambo Villa») «…» ichida yoz; ularni kirillga oʻgirma va tarjima qilma. Nomning aslini ekrandagi yozuvlardan ol; matnda faqat kirillda boʻlsa, matndagidek yoz.
 - Salomlashish, obunaga chaqiriq, layk soʻrash kabi gaplarni eʼtiborsiz qoldir.
 - Matn rus yoki boshqa tilda boʻlsa ham annotatsiya oʻzbekcha (${w.alphabet}) boʻlsin.
@@ -286,7 +286,7 @@ export function summarize(
   const models = [...SUMMARY_MODELS, ...MODELS.filter((m) => !SUMMARY_MODELS.includes(m))];
   const screen = screenText ? `\nEkrandagi yozuvlar (videoda koʻringan matnlar):\n${screenText}\n` : "";
   return runModels([{ text: `${summaryPrompt(kind, script)}${screen}\nMatn:\n${transcript}` }], false, deadline,
-    { temperature: 0.2, maxOutputTokens: 2048 }, models, SUMMARY_CALL_MS);
+    { temperature: 0, maxOutputTokens: 1024 }, models, SUMMARY_CALL_MS);
 }
 
 /** Modellarni navbat bilan sinaydi: band (503/429) yoki topilmasa keyingisiga o'tadi. */
