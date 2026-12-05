@@ -11,11 +11,11 @@ const RETRY_DELAYS_MS: number[] = [];
 
 // Birinchisi band bo'lsa yoki topilmasa, keyingisi sinab ko'riladi.
 // (Bepul tarifda har bir modelning limiti alohida, shuning uchun 429 da ham keyingisiga o'tamiz.)
-const MODELS = (Deno.env.get("GEMINI_MODELS") ?? "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.8-flash,gemini-flash-latest")
+const MODELS = (Deno.env.get("GEMINI_MODELS") ?? "gemini-3.5-flash,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.5-flash-lite,gemini-3.8-flash")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
 // Annotatsiya sifati muhim: avval asosiy model, band bo'lsa yengili.
-const SUMMARY_MODELS = (Deno.env.get("GEMINI_SUMMARY_MODELS") ?? "gemini-3.5-flash,gemini-3.5-flash-lite")
+const SUMMARY_MODELS = (Deno.env.get("GEMINI_SUMMARY_MODELS") ?? "gemini-3.5-flash,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.5-flash-lite")
   .split(",").map((s) => s.trim()).filter(Boolean);
 // Ekran yozuvlari uchun yengil model yetarli va ancha tez.
 const SCREEN_MODELS = ["gemini-3.5-flash-lite", ...MODELS.filter((m) => m !== "gemini-3.5-flash-lite")];
@@ -31,9 +31,13 @@ export type Script = "cyrl" | "latn";
 
 function orthography(script: Script): string {
   return script === "cyrl"
-    ? "The speech is mostly Uzbek. Write Uzbek in the Uzbek CYRILLIC alphabet with standard orthography: ў, қ, ғ, ҳ, ё, ю, я, ц, ъ (for example: «Ўзбекистон», «қишлоқ», «ғалаба», «ҳоким», «маъно»). Never use Latin letters for Uzbek words."
-    : "The speech is mostly Uzbek. Write Uzbek in the modern Latin alphabet with standard orthography: use oʻ, gʻ (with ʻ) and ’ for the tutuq belgisi; sh, ch, ng as usual.";
+    ? "The speech is mostly Uzbek. Write Uzbek in the Uzbek CYRILLIC alphabet with standard orthography: ў, қ, ғ, ҳ, ё, ю, я, ц, ъ (for example: «Ўзбекистон», «қишлоқ», «ғалаба», «ҳоким», «маъно»). Never use Latin letters for Uzbek words. Use only Uzbek Cyrillic letters: never Kazakh/Kyrgyz/Tatar letters such as ы, і, ә, ө, ү, ң, ұ, һ (write «қизидан», not «қызыдан»). Distinguish ҳ and қ, х and ҳ, ғ and г, ў and у carefully by the standard spelling of the word (for example «ҳосил», not «қосил»)." +
+      COMMON
+    : "The speech is mostly Uzbek. Write Uzbek in the modern Latin alphabet with standard orthography: use oʻ, gʻ (with ʻ) and ’ for the tutuq belgisi; sh, ch, ng as usual. Distinguish h, x and q carefully by the standard spelling of the word (for example «hosil», not «qosil»)." + COMMON;
 }
+
+/** Ikkala yozuv uchun umumiy: so'zlarni adabiy imloda, ismlarni to'g'ri yozish. */
+const COMMON = " Speakers often use dialects and speak fast: recognise each word and write it in its standard literary Uzbek spelling (keep the speaker's words and word order; do not paraphrase). Write well-known names, places and organisations correctly (for example: Shavkat Mirziyoyev, Saida Mirziyoyeva, Prezident Administratsiyasi, IIV, DXX, hokimlik, Agrobank), in the same alphabet as the rest of the text. If a word is genuinely unclear, do not guess a similar-sounding word — mark it as unclear.";
 
 function unclear(script: Script): string {
   return script === "cyrl" ? "(тушунарсиз)" : "(tushunarsiz)";
